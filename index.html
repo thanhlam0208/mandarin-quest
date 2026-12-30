@@ -2134,6 +2134,24 @@
         if (document.getElementById('btn-practice-any')) document.getElementById('btn-practice-any').onclick = () => { const pick = state.vocab[Math.floor(Math.random() * state.vocab.length)]; if (!pick) return; pick.srs.dueAt = nowTs() - 1000; state.ui.flashcardQueueId = pick.id; state.ui.flashcardFlipped = false; render(); };
         document.querySelectorAll('[data-quiz-pick]').forEach(b => b.onclick = () => { const pid = b.getAttribute('data-quiz-pick'), tid = b.getAttribute('data-quiz-target'), ok = pid === tid; state.ui.quizFeedback = { pickedId: pid, correct: ok }; const rid = uid('rev'); state.reviews.unshift({ id: rid, vocabId: tid, rating: ok ? 3 : 1, date: todayISO(), createdAt: nowTs() }); updateStreakForToday(); if (ok) applyReward(`quiz:${rid}`, { exp: 12, gold: 4, knowledgePoints: 4 }); persistState(); render(); });
         if (document.getElementById('btn-quiz-next')) document.getElementById('btn-quiz-next').onclick = () => { const ot = state.vocab.filter(v => v.id !== state.ui.quizCurrentId); state.ui.quizCurrentId = ot.length ? ot[Math.floor(Math.random() * ot.length)].id : state.vocab[0]?.id; state.ui.quizFeedback = null; render(); };
+        document.querySelectorAll('[data-course-idx]').forEach(b => b.onclick = () => { state.ui.courseIdx = Number(b.getAttribute('data-course-idx')); state.ui.courseFeedback = null; render(); });
+        document.querySelectorAll('[data-course-answer]').forEach(b => b.onclick = () => {
+          const idx = Math.max(0, Math.min(HSK_COURSE.length - 1, Number(state.ui.courseIdx) || 0));
+          const lesson = HSK_COURSE[idx], answer = Number(b.getAttribute('data-course-answer'));
+          if (!lesson) return;
+          state.ui.courseFeedback = { lessonId: lesson.id, answer };
+          state.courseProgress = state.courseProgress || {};
+          const old = state.courseProgress[lesson.id] || {};
+          state.courseProgress[lesson.id] = { ...old, attempts: (old.attempts || 0) + 1 };
+          if (answer === lesson.answer) {
+            state.courseProgress[lesson.id].completedAt = old.completedAt || nowTs();
+            applyReward('course:' + lesson.id, { exp: 30, gold: 12, knowledgePoints: 8 });
+            showToast('Hoàn thành bài học! +30 EXP', 'jade');
+          }
+          persistState(true); render();
+        });
+        if (document.getElementById('btn-course-prev')) document.getElementById('btn-course-prev').onclick = () => { state.ui.courseIdx = Math.max(0, Number(state.ui.courseIdx || 0) - 1); state.ui.courseFeedback = null; render(); };
+        if (document.getElementById('btn-course-next')) document.getElementById('btn-course-next').onclick = () => { state.ui.courseIdx = Math.min(HSK_COURSE.length - 1, Number(state.ui.courseIdx || 0) + 1); state.ui.courseFeedback = null; render(); };
         document.querySelectorAll('[data-grammar-idx]').forEach(b => b.onclick = () => { state.ui.grammarIdx = Number(b.getAttribute('data-grammar-idx')); render(); });
         document.querySelectorAll('[data-grammar-ans]').forEach(b => b.onclick = () => { const id = b.getAttribute('data-grammar-id'), ans = Number(b.getAttribute('data-grammar-ans')); state.ui.grammarAnswers[id] = ans; const g = GRAMMAR_LESSONS.find(x => x.id === id); if (g && ans === g.quiz.answer) { applyReward(`gram:${id}`, { exp: 20, gold: 8, knowledgePoints: 6 }); showToast('Chính xác! +20 EXP', 'jade'); } persistState(); render(); });
         document.querySelectorAll('[data-listen-idx]').forEach(b => b.onclick = () => { state.ui.listenIdx = Number(b.getAttribute('data-listen-idx')); render(); });
