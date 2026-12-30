@@ -1,0 +1,6 @@
+.DS_Store
+node_modules/
+*.backup.json
+mandarin-quest-backup-*.json
+.env
+.env.local
