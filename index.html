@@ -1540,9 +1540,13 @@
       function renderVocabList() {
         const cats = ['ALL', 'HSK1', 'HSK2', 'HSK3', 'HSK4', 'Sản xuất', 'SAP', 'MES', 'Công việc'];
         const q = (state.ui.vocabSearch || '').trim().toLowerCase();
-        const filtered = state.vocab.filter(v => (state.ui.vocabFilter === 'ALL' || v.category === state.ui.vocabFilter) && (!q || v.hanzi.includes(q) || v.pinyin.toLowerCase().includes(q) || (v.meaning || '').toLowerCase().includes(q) || (v.meaningEn || '').toLowerCase().includes(q) || (v.meaningVi || '').toLowerCase().includes(q)));
+        const filtered = state.vocab.filter(v => (state.ui.vocabFilter === 'ALL' || (/^HSK[1-4]$/.test(state.ui.vocabFilter) ? (v.levels || [v.category]).includes(state.ui.vocabFilter) : v.category === state.ui.vocabFilter)) && (!q || v.hanzi.includes(q) || v.pinyin.toLowerCase().includes(q) || (v.meaning || '').toLowerCase().includes(q) || (v.meaningEn || '').toLowerCase().includes(q) || (v.meaningVi || '').toLowerCase().includes(q)));
         return `
           <div class="space-y-4">
+            <div class="card p-3.5 sm:p-4 border border-gold/20 bg-gold-soft/30 space-y-1.5">
+              <div class="flex items-center justify-between gap-2"><div class="text-xs font-bold">Danh mục HSK 2.0 · 2009</div><span class="text-[10px] text-gold font-semibold">Cấp 1–4</span></div>
+              <div class="text-[11px] text-secondary leading-relaxed">1.200 mục từ theo danh mục tích lũy · 1.193 thẻ từ sau khi gộp các mục trùng chữ khác nghĩa/cách đọc · 600 mục mới ở HSK4. Pinyin, từ loại và chú giải Anh ngữ được giữ từ dữ liệu nguồn; nghĩa Việt có thể bổ sung/chỉnh sửa trong thẻ từ.</div>
+            </div>
             <div class="flex flex-col sm:flex-row gap-2.5">
               <div class="relative flex-1"><i data-lucide="search" class="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2"></i><input id="vocab-search-input" type="text" value="${escapeHtml(state.ui.vocabSearch)}" placeholder="Tìm chữ Hán, pinyin hoặc nghĩa tiếng Việt..." class="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-surface border border-borderline text-xs focus:outline-none focus:border-jade" /></div>
               <div class="flex gap-1.5 overflow-x-auto no-scrollbar">${cats.map(c => `<button data-vocab-filter="${c}" class="px-3 py-2 rounded-xl text-xs font-medium whitespace-nowrap border spring ${state.ui.vocabFilter === c ? 'bg-jade-soft text-jade border-jade/40' : 'bg-surface text-secondary border-borderline'}">${c === 'ALL' ? 'Tất cả' : c}</button>`).join('')}</div>
