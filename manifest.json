@@ -1,7 +1,7 @@
 {
   "name": "Mandarin Quest — Học Tiếng Trung & Tập Trung",
   "short_name": "Mandarin Quest",
-  "description": "Hệ sinh thái học tiếng Trung HSK4 + SAP/MES kết hợp Deep Focus, SRS và World Building.",
+  "description": "Hệ sinh thái học tiếng Trung HSK4, ôn tập ngắt quãng, luyện nghe nói đọc viết, Deep Focus và thế giới cổ phong.",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#F4F2EC",
@@ -14,5 +14,6 @@
       "type": "image/svg+xml",
       "purpose": "any maskable"
     }
-  ]
+  ],
+  "orientation": "portrait"
 }
