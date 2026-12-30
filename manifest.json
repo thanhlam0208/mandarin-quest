@@ -1,11 +1,11 @@
 {
-  "name": "Mandarin Quest — Học Tiếng Trung & Tập Trung",
-  "short_name": "Mandarin Quest",
-  "description": "Hệ sinh thái học tiếng Trung HSK4, ôn tập ngắt quãng, luyện nghe nói đọc viết, Deep Focus và thế giới cổ phong.",
+  "name": "Study Quest — Quản lý kế hoạch học tập",
+  "short_name": "Study Quest",
+  "description": "Lập lịch học, quản lý mục tiêu, theo dõi thời gian tập trung và tiến độ cá nhân.",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#F4F2EC",
-  "theme_color": "#196847",
+  "background_color": "#f4f5f2",
+  "theme_color": "#39765a",
   "lang": "vi",
   "icons": [
     {
