@@ -1501,6 +1501,42 @@
         `;
       }
 
+      function renderCourseModule() {
+        if (!HSK_COURSE.length) return \`<div class="card p-6 text-center space-y-2"><div class="font-semibold">Đang tải giáo trình HSK 2.0…</div><p class="text-xs text-muted">Nếu đang offline lần đầu, hãy kết nối Internet để tải nội dung.</p></div>\`;
+        const idx = Math.max(0, Math.min(HSK_COURSE.length - 1, Number(state.ui.courseIdx) || 0));
+        const lesson = HSK_COURSE[idx], progress = state.courseProgress || {};
+        const done = HSK_COURSE.filter(x => progress[x.id]?.completedAt).length;
+        const picked = state.ui.courseFeedback?.lessonId === lesson.id ? state.ui.courseFeedback.answer : null;
+        const pct = Math.round(done / HSK_COURSE.length * 100);
+        return \`
+          <div class="space-y-4">
+            <div class="card p-4 sm:p-5 space-y-3">
+              <div class="flex items-start justify-between gap-3">
+                <div><div class="text-[10px] uppercase tracking-[.16em] text-gold font-bold">Mandarin Quest · HSK 2.0</div><h3 class="text-lg font-semibold mt-1">Lộ trình HSK4 có hệ thống</h3><p class="text-xs text-muted mt-1">12 bài học theo chủ đề · Từ vựng, ngữ pháp, hội thoại và đọc hiểu</p></div>
+                <div class="text-right shrink-0"><div class="text-2xl font-bold tabular-nums text-jade">\${done}/\${HSK_COURSE.length}</div><div class="text-[10px] text-muted">bài hoàn thành</div></div>
+              </div>
+              <div class="h-2 rounded-full bg-elevated overflow-hidden"><div class="h-full rounded-full bg-jade transition-all" style="width:\${pct}%"></div></div>
+              <div class="flex flex-wrap gap-2 text-[10px] text-muted"><span>1.200 mục từ theo danh mục HSK 2.0</span><span>•</span><span>600 mục mới ở cấp 4</span><span>•</span><span>12 bài học biên soạn riêng</span></div>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              \${HSK_COURSE.map((x,i)=>\`<button data-course-idx="\${i}" class="relative p-3 rounded-2xl border text-left transition-all \${idx===i?'bg-jade-soft border-jade text-jade':'bg-surface border-borderline text-secondary'}"><div class="flex items-center justify-between"><span class="text-[10px] font-bold tracking-wide">BÀI \${String(i+1).padStart(2,'0')}</span><i data-lucide="\${progress[x.id]?.completedAt?'check-circle-2':'circle'}" class="w-3.5 h-3.5"></i></div><div class="text-[11px] font-semibold mt-2 leading-snug">\${escapeHtml(x.title)}</div></button>\`).join('')}
+            </div>
+            <div class="card p-5 sm:p-6 space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2"><span class="px-2.5 py-1 rounded-lg bg-gold-soft text-gold text-[10px] font-bold">\${escapeHtml(lesson.topic)}</span><span class="text-[10px] text-muted">Bài \${idx+1} / \${HSK_COURSE.length}</span></div>
+              <div><h3 class="text-xl font-semibold">\${escapeHtml(lesson.title)}</h3><p class="text-xs text-muted mt-1">\${escapeHtml(lesson.objective)}</p></div>
+              <div class="rounded-2xl bg-elevated/60 p-4 space-y-2"><div class="text-[10px] uppercase tracking-wider text-muted font-bold">Ngữ pháp trọng tâm</div><div class="font-zh text-lg font-bold text-jade">\${escapeHtml(lesson.grammar.title)}</div><div class="font-zh text-sm">\${escapeHtml(lesson.grammar.formula)}</div><p class="text-xs text-secondary leading-relaxed">\${escapeHtml(lesson.grammar.explain)}</p>
+                \${lesson.grammar.examples.map(ex=>\`<div class="pt-2 border-t border-borderline/60 space-y-1"><div class="font-zh text-sm">\${escapeHtml(ex[0])}</div>\${state.settings.showPinyin?\`<div class="text-[11px]">\${renderPy(ex[1])}</div>\`:''}<div class="text-xs text-muted">\${escapeHtml(ex[2])}</div><button data-speak="\${escapeHtml(ex[0])}" class="text-[10px] text-jade font-semibold">▶ Nghe câu mẫu</button></div>\`).join('')}
+              </div>
+              <div class="space-y-2"><div class="text-xs font-bold">Từ khóa bài học</div><div class="grid grid-cols-2 sm:grid-cols-3 gap-2">\${lesson.vocab.map(v=>\`<div class="rounded-xl border border-borderline p-2.5"><div class="font-zh text-base font-bold">\${escapeHtml(v[0])}</div><div class="text-[10px] text-muted">\${renderPy(v[1])}</div><div class="text-xs mt-1">\${escapeHtml(v[2])}</div><button data-speak="\${escapeHtml(v[0])}" class="text-[10px] text-jade mt-1">Nghe phát âm</button></div>\`).join('')}</div></div>
+              <div class="space-y-2"><div class="text-xs font-bold">Hội thoại ngắn</div>\${lesson.dialogue.map(d=>\`<div class="p-3 rounded-xl bg-elevated/55 space-y-1"><div class="text-[10px] text-muted">Người \${escapeHtml(d[0])}</div><div class="font-zh text-sm">\${escapeHtml(d[1])}</div>\${state.settings.showPinyin?\`<div class="text-[10px]">\${renderPy(d[2])}</div>\`:''}<div class="text-xs text-secondary">\${escapeHtml(d[3])}</div><button data-speak="\${escapeHtml(d[1])}" class="text-[10px] text-jade font-semibold">▶ Nghe câu</button></div>\`).join('')}</div>
+              <div class="space-y-2"><div class="text-xs font-bold">Đọc hiểu</div><div class="p-4 rounded-xl bg-elevated/55"><p class="font-zh text-sm leading-8">\${escapeHtml(lesson.reading)}</p></div><div class="text-xs font-semibold">\${escapeHtml(lesson.question)}</div><div class="grid gap-2">\${lesson.options.map((o,i)=>\`<button data-course-answer="\${i}" class="text-left p-3 rounded-xl border text-xs \${picked===null?'bg-surface border-borderline':i===lesson.answer?'bg-jade-soft border-jade text-jade':i===picked?'bg-rose-soft border-rose text-rose':'bg-surface border-borderline opacity-60'}">\${String.fromCharCode(65+i)}. \${escapeHtml(o)}</button>\`).join('')}</div>
+                \${picked!==null?\`<div class="text-xs font-semibold \${picked===lesson.answer?'text-jade':'text-rose'}">\${picked===lesson.answer?'Chính xác! Bài học đã được ghi nhận.':'Chưa chính xác. Hãy đọc lại đoạn văn và thử lại.'}</div>\`:''}
+              </div>
+              <div class="flex gap-2 pt-2"><button id="btn-course-prev" \${idx===0?'disabled':''} class="flex-1 py-2.5 rounded-xl bg-elevated text-xs font-semibold">Bài trước</button><button id="btn-course-next" \${idx===HSK_COURSE.length-1?'disabled':''} class="flex-1 py-2.5 rounded-xl bg-jade text-jade-ink text-xs font-semibold">Bài tiếp theo</button></div>
+            </div>
+          </div>\`;
+      }
+
       function renderVocabList() {
         const cats = ['ALL', 'HSK1', 'HSK2', 'HSK3', 'HSK4', 'Sản xuất', 'SAP', 'MES', 'Công việc'];
         const q = (state.ui.vocabSearch || '').trim().toLowerCase();
