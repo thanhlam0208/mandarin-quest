@@ -1466,6 +1466,7 @@
       function renderLearn() {
         const sub = state.ui.learnSubTab, stats = getVocabStats();
         const tabs = [
+          { id: 'course', label: 'Lộ trình', icon: 'graduation-cap' },
           { id: 'vocab', label: 'Từ vựng', icon: 'list' },
           { id: 'flashcard', label: `SRS (${stats.due})`, icon: 'layers' },
           { id: 'quiz', label: 'Trắc nghiệm', icon: 'help-circle' },
@@ -1487,7 +1488,8 @@
             <div class="grid grid-cols-4 sm:grid-cols-8 gap-1.5">
               ${tabs.map(t => `<button data-learn-sub="${t.id}" class="flex flex-col items-center justify-center gap-1 py-2 px-1.5 rounded-2xl text-[10.5px] font-semibold border spring ${sub === t.id ? 'bg-jade text-jade-ink border-jade shadow-soft' : 'bg-surface text-secondary border-borderline hover:text-ink'}"><i data-lucide="${t.icon}" class="w-4 h-4"></i><span class="truncate max-w-full">${t.label}</span></button>`).join('')}
             </div>
-            ${sub === 'vocab' ? renderVocabList()
+            ${sub === 'course' ? renderCourseModule()
+              : sub === 'vocab' ? renderVocabList()
               : sub === 'flashcard' ? renderFlashcardStudio(stats)
               : sub === 'quiz' ? renderQuizMode()
               : sub === 'grammar' ? renderGrammarModule()
@@ -1500,9 +1502,9 @@
       }
 
       function renderVocabList() {
-        const cats = ['ALL', 'HSK4', 'Sản xuất', 'SAP', 'MES', 'Công việc'];
+        const cats = ['ALL', 'HSK1', 'HSK2', 'HSK3', 'HSK4', 'Sản xuất', 'SAP', 'MES', 'Công việc'];
         const q = (state.ui.vocabSearch || '').trim().toLowerCase();
-        const filtered = state.vocab.filter(v => (state.ui.vocabFilter === 'ALL' || v.category === state.ui.vocabFilter) && (!q || v.hanzi.includes(q) || v.pinyin.toLowerCase().includes(q) || v.meaning.toLowerCase().includes(q)));
+        const filtered = state.vocab.filter(v => (state.ui.vocabFilter === 'ALL' || v.category === state.ui.vocabFilter) && (!q || v.hanzi.includes(q) || v.pinyin.toLowerCase().includes(q) || (v.meaning || '').toLowerCase().includes(q) || (v.meaningEn || '').toLowerCase().includes(q) || (v.meaningVi || '').toLowerCase().includes(q)));
         return `
           <div class="space-y-4">
             <div class="flex flex-col sm:flex-row gap-2.5">
@@ -1518,7 +1520,7 @@
                         <span class="font-zh text-2xl font-bold">${escapeHtml(v.hanzi)}</span>
                         ${state.settings.showPinyin ? `<span class="text-xs font-semibold">${renderPy(v.pinyin)}</span>` : ''}
                       </div>
-                      <div class="text-[13.5px] font-medium mt-0.5">${escapeHtml(v.meaning)}</div>
+                      <div class="text-[13.5px] font-medium mt-0.5">${escapeHtml(v.meaningVi || v.meaning || v.meaningEn || "")}</div>${v.meaningEn && v.meaningVi ? `<div class="text-[10px] text-muted mt-0.5">EN: ${escapeHtml(v.meaningEn)}</div>` : v.source === "HSK 2.0 (2009)" ? `<div class="text-[10px] text-muted mt-0.5">Nghĩa Anh tham khảo · Có thể chỉnh sửa để thêm nghĩa Việt</div>` : ""}
                     </div>
                     <div class="flex items-center gap-1 shrink-0">
                       <button data-speak="${escapeHtml(v.hanzi)}" class="w-8 h-8 rounded-xl bg-elevated hover:bg-jade-soft hover:text-jade flex items-center justify-center spring"><i data-lucide="volume-2" class="w-4 h-4"></i></button>
