@@ -62,3 +62,51 @@ Bản 3.1.0 tập trung củng cố nền tảng hiện có, không thay thế c
 ### Lưu ý về dữ liệu
 
 Bản dự phòng tự động là lớp phục hồi bổ sung, không thay thế việc xuất JSON định kỳ ra iCloud Drive hoặc nơi lưu trữ riêng. IndexedDB/localStorage vẫn nằm trong phạm vi dữ liệu trình duyệt của từng thiết bị; phiên bản này chưa đồng bộ tự động giữa iPhone và máy tính.
+
+
+## 5. Mandarin Quest 3.2 — HSK 2.0 Learning Engine
+
+### Chuẩn chương trình
+
+Bản học tập này giữ đúng hệ **HSK 2.0 / hệ 6 cấp (danh mục 2009)**, không trộn với HSK 3.0 hoặc 《国际中文教育中文水平等级标准》.
+
+- Danh mục cấp 1–4 có 1.200 mục từ tích lũy.
+- Dữ liệu được gộp thành 1.193 thẻ từ duy nhất; 7 dạng chữ trùng nhau được gộp để giữ các cách đọc/từ loại trong phần senses.
+- HSK4 có 600 mục từ mới theo bộ dữ liệu.
+- Lọc riêng HSK1, HSK2, HSK3, HSK4; tìm kiếm chữ Hán, pinyin và nghĩa.
+- Phân trang 36 thẻ mỗi lượt để tránh render hàng nghìn phần tử cùng lúc trên iPhone.
+- Từ mới được đưa vào kho trước, không tự động biến toàn bộ 1.193 thẻ thành từ đến hạn ôn. Người học chủ động chọn “Học 1 từ mới / ôn tự do”, sau đó SRS mới lập lịch cho thẻ đó.
+- Khi đồng bộ danh mục, dữ liệu SRS, từ tự tạo và ví dụ đã có được giữ lại; không xóa các mục cá nhân.
+
+### Bài học HSK4
+
+Có 12 bài học gốc do Mandarin Quest biên soạn, bám theo chủ đề giao tiếp và điểm ngữ pháp trung cấp:
+
+1. Kế hoạch và quản lý thời gian
+2. Học tập và hiệu suất công việc
+3. Sức khỏe và thói quen
+4. Du lịch và giao thông
+5. Quan hệ và giao tiếp
+6. Môi trường và trách nhiệm
+7. Công nghệ trong đời sống
+8. Mua sắm và lựa chọn
+9. Giáo dục và trưởng thành
+10. Văn hóa và nghệ thuật
+11. Trao đổi và phối hợp công việc
+12. Tổng ôn HSK4 2.0
+
+Mỗi bài gồm mục tiêu, từ khóa, giải thích cấu trúc, câu mẫu có pinyin và dịch Việt, hội thoại, đoạn đọc và câu hỏi đọc hiểu. Tiến độ và số lần làm bài được lưu trong hồ sơ học tập; phần thưởng chỉ nhận một lần cho mỗi bài.
+
+### Nguồn từ vựng và giới hạn dịch nghĩa
+
+Danh mục HSK 2.0 được lấy từ bản dữ liệu có đối chiếu của **marpalo/hsk-vocabulary-dataset**, dựa trên danh sách HSK chính thức từ chinesetest.cn. Dữ liệu danh mục được phát hành theo CC BY 4.0; Mandarin Quest giữ thông tin nguồn và ghi công tại đây.
+
+- Dataset: https://github.com/marpalo/hsk-vocabulary-dataset
+- Nguồn đề cương HSK: https://www.chinesetest.cn/HSK
+- Attribution: Data: https://chinese-typing-practice.com/data/ · CC BY 4.0
+
+**Minh bạch về bản dịch:** dữ liệu định nghĩa gốc cung cấp chú giải tiếng Anh và pinyin chính thức; chưa phải bộ dịch tiếng Việt đã được biên tập đầy đủ. Vì vậy app hiển thị rõ chú giải Anh ngữ tham khảo thay vì tự tạo bản dịch Việt không kiểm chứng. Có thể mở từng thẻ để nhập/chỉnh nghĩa Việt. Các bài học gốc trong Mandarin Quest đã có phần giải thích và dịch Việt. Bản nâng cấp tiếp theo nên bổ sung bản dịch Việt được rà soát theo từng từ, không dùng bản dịch máy chưa kiểm tra làm đáp án chuẩn.
+
+### Offline và dữ liệu
+
+Service Worker precache hai tệp dữ liệu HSK để có thể học offline sau khi lần đầu tải thành công. Danh mục được nhập vào state hiện có theo hanzi, giữ nguyên SRS và từ do người học thêm. Không có thao tác reset database hoặc ghi đè toàn bộ tiến độ.
