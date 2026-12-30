@@ -2,7 +2,7 @@
 <html lang="vi" class="antialiased">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Mandarin Quest" />
@@ -215,6 +215,28 @@
         linear-gradient(45deg, transparent 49.7%, rgba(190,18,60,0.12) 49.9%, rgba(190,18,60,0.12) 50.1%, transparent 50.3%),
         linear-gradient(-45deg, transparent 49.7%, rgba(190,18,60,0.12) 49.9%, rgba(190,18,60,0.12) 50.1%, transparent 50.3%);
     }
+
+    /* Premium interaction and accessibility layer */
+    :focus-visible { outline: 2px solid var(--accent-jade); outline-offset: 3px; }
+    ::selection { background: var(--accent-jade-soft); color: var(--text-primary); }
+    button, input, select, textarea { font: inherit; }
+    button { touch-action: manipulation; }
+    button:disabled { cursor: not-allowed; opacity: .58; }
+    .card { transition: border-color .24s var(--spring), box-shadow .24s var(--spring), transform .24s var(--spring); }
+    @media (hover: hover) and (pointer: fine) {
+      .card:hover { border-color: color-mix(in srgb, var(--accent-jade) 22%, var(--border-color)); }
+    }
+    #mobile-nav { padding-bottom: env(safe-area-inset-bottom, 0px); }
+    #mobile-nav-items > button { min-height: 58px; padding-bottom: 2px; }
+    #modal-root > div { padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px)); }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        scroll-behavior: auto !important;
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .01ms !important;
+      }
+    }
   </style>
 </head>
 <body class="min-h-screen bg-canvas text-ink transition-colors duration-300">
@@ -285,11 +307,12 @@
       // ============================================================
       // 1. CONSTANTS & CURATED DATA (Pleco/HelloChinese/Anki/Forest)
       // ============================================================
-      const APP_VERSION = '3.0.0';
+      const APP_VERSION = '3.1.0';
       const STORAGE_KEY = 'mandarin_quest_state_v1';
       const IDB_NAME = 'mandarin_quest_db';
       const IDB_STORE = 'kv';
       const IDB_KEY = 'state_v1';
+      const IDB_BACKUP_KEY = 'state_backup_v1';
 
       const SKILLS = [
         { id: 'Vocabulary', label: 'Từ vựng', icon: 'book-open', color: '#196847' },
@@ -513,7 +536,7 @@
         const today = todayISO(), t = nowTs();
         return {
           version: APP_VERSION,
-          settings: { displayName: 'Bạn học', level: 'HSK4', dailyGoalMinutes: 30, showPinyin: true, toneColors: true, darkMode: false, minimalMode: false },
+          settings: { displayName: 'Bạn học', level: 'HSK4', dailyGoalMinutes: 30, showPinyin: true, toneColors: true, darkMode: false, themeMode: 'system', minimalMode: false },
           economy: { exp: 0, level: 1, gold: 60, jade: 2, materials: 25, knowledgePoints: 0 },
           streak: { current: 0, longest: 0, lastActiveDate: null },
           sessions: [], reviews: [], journal: [], ledger: {},
@@ -558,53 +581,245 @@
         return new Promise((res, rej) => {
           if (!('indexedDB' in window)) return rej(new Error('No IDB'));
           const req = indexedDB.open(IDB_NAME, 1);
-          req.onupgradeneeded = (e) => { if (!e.target.result.objectStoreNames.contains(IDB_STORE)) e.target.result.createObjectStore(IDB_STORE); };
-          req.onsuccess = () => res(req.result);
-          req.onerror = () => rej(req.error);
+          req.onupgradeneeded = (e) => {
+            if (!e.target.result.objectStoreNames.contains(IDB_STORE)) e.target.result.createObjectStore(IDB_STORE);
+          };
+          req.onsuccess = () => {
+            const db = req.result;
+            db.onversionchange = () => db.close();
+            res(db);
+          };
+          req.onerror = () => rej(req.error || new Error('IndexedDB open failed'));
+          req.onblocked = () => rej(new Error('IndexedDB upgrade blocked by another tab'));
         });
       }
-      function idbGet(k) { return new Promise((res, rej) => { if (!dbInstance) return res(null); const r = dbInstance.transaction(IDB_STORE, 'readonly').objectStore(IDB_STORE).get(k); r.onsuccess = () => res(r.result || null); r.onerror = () => rej(r.error); }); }
-      function idbSet(k, v) { return new Promise((res, rej) => { if (!dbInstance) return res(false); const r = dbInstance.transaction(IDB_STORE, 'readwrite').objectStore(IDB_STORE).put(v, k); r.onsuccess = () => res(true); r.onerror = () => rej(r.error); }); }
+
+      function idbGet(k) {
+        return new Promise((res, rej) => {
+          if (!dbInstance) return res(null);
+          let tx;
+          try { tx = dbInstance.transaction(IDB_STORE, 'readonly'); }
+          catch (e) { return rej(e); }
+          const r = tx.objectStore(IDB_STORE).get(k);
+          r.onsuccess = () => res(r.result ?? null);
+          r.onerror = () => rej(r.error || new Error('IndexedDB read failed'));
+        });
+      }
+
+      function idbSet(k, v) {
+        return new Promise((res, rej) => {
+          if (!dbInstance) return rej(new Error('IndexedDB is unavailable'));
+          let tx;
+          try {
+            tx = dbInstance.transaction(IDB_STORE, 'readwrite');
+            const store = tx.objectStore(IDB_STORE);
+            if (k === IDB_KEY) {
+              const previous = store.get(IDB_KEY);
+              previous.onsuccess = () => {
+                const old = previous.result;
+                if (old && typeof old === 'object' && Number.isFinite(Number(old.updatedAt))) {
+                  store.put(old, IDB_BACKUP_KEY);
+                }
+                store.put(v, IDB_KEY);
+              };
+              previous.onerror = () => { try { tx.abort(); } catch (_) {} };
+            } else {
+              store.put(v, k);
+            }
+            tx.oncomplete = () => res(true);
+            tx.onerror = () => rej(tx.error || new Error('IndexedDB write failed'));
+            tx.onabort = () => rej(tx.error || new Error('IndexedDB write aborted'));
+          } catch (e) { rej(e); }
+        });
+      }
+
+      function isUsableState(value) {
+        return Boolean(value && typeof value === 'object' && !Array.isArray(value)
+          && value.settings && typeof value.settings === 'object'
+          && value.economy && typeof value.economy === 'object'
+          && Array.isArray(value.sessions) && Array.isArray(value.reviews)
+          && Array.isArray(value.tasks) && Array.isArray(value.vocab));
+      }
+
+      function readLocalState(key = STORAGE_KEY) {
+        try {
+          const raw = localStorage.getItem(key);
+          if (!raw) return null;
+          const parsed = JSON.parse(raw);
+          return isUsableState(parsed) ? parsed : null;
+        } catch (_) { return null; }
+      }
+
       function mergeState(saved) {
         const def = createDefaultState();
-        if (!saved || typeof saved !== 'object') return def;
-        return {
+        if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return def;
+        const merged = {
           ...def, ...saved,
-          settings: { ...def.settings, ...(saved.settings || {}) },
+          settings: {
+            ...def.settings, ...(saved.settings || {}),
+            themeMode: ['light', 'dark', 'system'].includes(saved.settings?.themeMode)
+              ? saved.settings.themeMode
+              : (saved.settings?.darkMode ? 'dark' : 'light')
+          },
           economy: { ...def.economy, ...(saved.economy || {}) },
           streak: { ...def.streak, ...(saved.streak || {}) },
           ui: { ...def.ui, ...(saved.ui || {}), activeTab: saved.ui?.activeTab || 'home' },
-          ledger: saved.ledger || {}, buildings: saved.buildings || {},
-          claimedQuests: saved.claimedQuests || {}, claimedChests: saved.claimedChests || {},
+          ledger: saved.ledger && typeof saved.ledger === 'object' ? saved.ledger : {},
+          buildings: saved.buildings && typeof saved.buildings === 'object' ? saved.buildings : {},
+          claimedQuests: saved.claimedQuests && typeof saved.claimedQuests === 'object' ? saved.claimedQuests : {},
+          claimedChests: saved.claimedChests && typeof saved.claimedChests === 'object' ? saved.claimedChests : {},
           sessions: Array.isArray(saved.sessions) ? saved.sessions : [],
           reviews: Array.isArray(saved.reviews) ? saved.reviews : [],
           tasks: Array.isArray(saved.tasks) ? saved.tasks : def.tasks,
-          vocab: Array.isArray(saved.vocab) && saved.vocab.length ? saved.vocab : def.vocab,
+          vocab: Array.isArray(saved.vocab) ? saved.vocab : def.vocab,
           realRewards: Array.isArray(saved.realRewards) ? saved.realRewards : def.realRewards,
           journal: Array.isArray(saved.journal) ? saved.journal : [],
         };
+        // Clamp malformed numeric settings/economy values instead of propagating NaN.
+        merged.settings.dailyGoalMinutes = Math.max(10, Math.min(180, Number(merged.settings.dailyGoalMinutes) || 30));
+        for (const key of ['exp', 'level', 'gold', 'jade', 'materials', 'knowledgePoints']) {
+          merged.economy[key] = Math.max(0, Number(merged.economy[key]) || 0);
+        }
+        return merged;
       }
+
       async function loadState() {
+        const candidates = [];
         try {
           dbInstance = await openIDB();
-          const d = await idbGet(IDB_KEY);
-          if (d) { state = mergeState(d); storageMode = 'IndexedDB'; return; }
-        } catch (e) { dbInstance = null; }
+          const [current, previous] = await Promise.all([idbGet(IDB_KEY), idbGet(IDB_BACKUP_KEY)]);
+          if (isUsableState(current)) candidates.push({ value: current, source: 'IndexedDB' });
+          if (isUsableState(previous)) candidates.push({ value: previous, source: 'Bản dự phòng IndexedDB' });
+        } catch (e) {
+          dbInstance = null;
+        }
+        const local = readLocalState();
+        const localBackup = readLocalState(STORAGE_KEY + '_backup_v1');
+        if (local) candidates.push({ value: local, source: 'LocalStorage' });
+        if (localBackup) candidates.push({ value: localBackup, source: 'Bản dự phòng LocalStorage' });
+
+        if (!candidates.length) {
+          state = createDefaultState();
+          storageMode = dbInstance ? 'IndexedDB' : 'LocalStorage';
+          return;
+        }
+
+        candidates.sort((a, b) => (Number(b.value.updatedAt) || 0) - (Number(a.value.updatedAt) || 0));
+        const winner = candidates[0];
+        state = mergeState(winner.value);
+        storageMode = winner.source;
+
+        // Heal the older store after choosing the newest valid snapshot.
+        if (dbInstance && winner.source !== 'IndexedDB') {
+          try { await idbSet(IDB_KEY, state); storageMode = 'IndexedDB'; } catch (_) {}
+        }
         try {
-          const raw = localStorage.getItem(STORAGE_KEY);
-          if (raw) { state = mergeState(JSON.parse(raw)); storageMode = 'LocalStorage'; }
-          else storageMode = dbInstance ? 'IndexedDB' : 'LocalStorage';
-        } catch (e) { storageMode = 'Bộ nhớ phiên'; }
+          const localTime = Number(local?.updatedAt) || 0;
+          if (!local || localTime < (Number(state.updatedAt) || 0)) {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          }
+        } catch (_) {}
       }
+
       let saveTimer = null;
+      let saveQueue = Promise.resolve();
+      let pendingSaveSnapshot = null;
+      let saveErrorShown = false;
+
       function persistState(immediate = false) {
         state.updatedAt = nowTs();
-        const go = () => {
-          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
-          if (dbInstance) idbSet(IDB_KEY, state).catch(() => {});
+        pendingSaveSnapshot = JSON.parse(JSON.stringify(state));
+
+        const flush = () => {
+          const snapshot = pendingSaveSnapshot;
+          pendingSaveSnapshot = null;
+          if (!snapshot) return saveQueue;
+          saveQueue = saveQueue.then(async () => {
+            let idbSaved = false, localSaved = false;
+            if (dbInstance) {
+              try { await idbSet(IDB_KEY, snapshot); idbSaved = true; } catch (_) {}
+            }
+            try {
+              const previousRaw = localStorage.getItem(STORAGE_KEY);
+              if (previousRaw) {
+                try {
+                  const previousState = JSON.parse(previousRaw);
+                  if (isUsableState(previousState)) localStorage.setItem(STORAGE_KEY + '_backup_v1', previousRaw);
+                } catch (_) {}
+              }
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
+              localSaved = true;
+            } catch (_) {}
+            if (idbSaved) storageMode = 'IndexedDB';
+            else if (localSaved) storageMode = 'LocalStorage';
+            else {
+              storageMode = 'Lỗi lưu trữ';
+              if (!saveErrorShown) {
+                saveErrorShown = true;
+                showToast('Không thể lưu dữ liệu. Hãy xuất bản sao lưu và kiểm tra dung lượng trình duyệt.', 'rose');
+              }
+            }
+            const badge = document.getElementById('sync-status-badge');
+            if (badge) badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full shrink-0 ${idbSaved || localSaved ? 'bg-jade' : 'bg-rose'}"></span><span>${idbSaved || localSaved ? 'Đã lưu (' + storageMode + ')' : 'Lỗi lưu dữ liệu'}</span>`;
+          }).catch(() => {
+            storageMode = 'Lỗi lưu trữ';
+          });
+          return saveQueue;
         };
+
         clearTimeout(saveTimer);
-        if (immediate) go(); else saveTimer = setTimeout(go, 120);
+        if (immediate) return flush();
+        saveTimer = setTimeout(flush, 220);
+        return saveQueue;
+      }
+
+      async function importBackupFile(file) {
+        try {
+          if (!file || file.size > 10 * 1024 * 1024) throw new Error('File backup vượt quá giới hạn 10 MB.');
+          const payload = JSON.parse(await file.text());
+          if (!isUsableState(payload)) throw new Error('Cấu trúc backup không hợp lệ hoặc không tương thích.');
+          const incoming = mergeState(payload);
+          const older = (Number(incoming.updatedAt) || 0) < (Number(state.updatedAt) || 0);
+          const importedAt = Number(incoming.updatedAt) ? new Date(Number(incoming.updatedAt)).toLocaleString('vi-VN') : 'Không xác định';
+          openModal(`
+            <div class="p-6 space-y-4">
+              <div class="w-11 h-11 rounded-2xl bg-gold-soft text-gold flex items-center justify-center"><i data-lucide="shield-check" class="w-5 h-5"></i></div>
+              <div><h3 class="text-lg font-semibold">Xác nhận khôi phục dữ liệu</h3><p class="text-xs text-muted mt-1">Mandarin Quest sẽ lưu một bản dự phòng hiện tại trước khi thay thế.</p></div>
+              <div class="rounded-2xl bg-elevated/65 border border-borderline p-3 space-y-1.5 text-xs">
+                <div class="flex justify-between"><span class="text-muted">Từ bản sao lưu</span><strong>${escapeHtml(importedAt)}</strong></div>
+                <div class="flex justify-between"><span class="text-muted">Từ vựng</span><strong>${incoming.vocab.length}</strong></div>
+                <div class="flex justify-between"><span class="text-muted">Phiên học</span><strong>${incoming.sessions.length}</strong></div>
+                <div class="flex justify-between"><span class="text-muted">Nhiệm vụ</span><strong>${incoming.tasks.length}</strong></div>
+              </div>
+              ${older ? '<p class="text-xs text-gold">Lưu ý: bản sao lưu này cũ hơn dữ liệu đang có. Chỉ tiếp tục nếu đây đúng là bản bạn muốn khôi phục.</p>' : ''}
+              <div class="flex gap-2"><button data-close-modal class="flex-1 py-3 rounded-xl bg-elevated text-sm font-semibold">Hủy</button><button id="btn-confirm-import" class="flex-1 py-3 rounded-xl bg-jade text-jade-ink text-sm font-semibold">Khôi phục</button></div>
+            </div>`);
+          const confirm = document.getElementById('btn-confirm-import');
+          if (confirm) confirm.onclick = async () => {
+            confirm.disabled = true;
+            confirm.textContent = 'Đang khôi phục…';
+            try {
+              const current = JSON.parse(JSON.stringify(state));
+              try { localStorage.setItem(STORAGE_KEY + '_backup_v1', JSON.stringify(current)); } catch (_) {}
+              if (dbInstance) {
+                try { await idbSet(IDB_BACKUP_KEY, current); } catch (_) {}
+              }
+              state = incoming;
+              state.activeFocus = null;
+              state.updatedAt = nowTs();
+              await persistState(true);
+              closeModal();
+              render();
+              showToast('Đã khôi phục. Bản dữ liệu trước đó vẫn được giữ dự phòng.', 'jade');
+            } catch (_) {
+              confirm.disabled = false;
+              confirm.textContent = 'Thử lại';
+              showToast('Khôi phục chưa thành công. Dữ liệu hiện tại vẫn được giữ.', 'rose');
+            }
+          };
+        } catch (error) {
+          showToast(error.message || 'File backup không hợp lệ', 'rose');
+        }
       }
 
       // ============================================================
@@ -917,8 +1132,16 @@
       }
       function closeModal() { const r = document.getElementById('modal-root'); if (!r) return; r.classList.add('hidden'); r.classList.remove('flex'); r.innerHTML = ''; }
       document.getElementById('modal-root').addEventListener('click', (e) => { if (e.target.id === 'modal-root') closeModal(); });
+      function isDarkTheme() {
+        const mode = state.settings.themeMode || (state.settings.darkMode ? 'dark' : 'light');
+        if (mode === 'dark') return true;
+        if (mode === 'light') return false;
+        return Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      }
+
       function applyTheme() {
-        const d = Boolean(state.settings.darkMode);
+        const d = isDarkTheme();
+        state.settings.darkMode = d;
         document.documentElement.classList.toggle('dark', d);
         document.querySelector('meta[name="theme-color"]')?.setAttribute('content', d ? '#0E0E0C' : '#F4F2EC');
         const zen = Boolean(state.ui.zenMode && state.ui.activeTab === 'focus');
@@ -943,7 +1166,7 @@
         const pOn = state.settings.showPinyin;
         const sp = document.getElementById('sidebar-pinyin-btn'); if (sp) { sp.textContent = pOn ? 'BẬT' : 'TẮT'; sp.className = `px-2.5 py-1 rounded-full font-semibold text-[11px] spring ${pOn ? 'bg-jade text-jade-ink' : 'bg-elevated text-muted'}`; }
         const mp = document.getElementById('mobile-pinyin-btn'); if (mp) { mp.textContent = pOn ? 'PY ON' : 'PY OFF'; mp.className = `h-8 px-2.5 rounded-full text-[11px] font-semibold border spring ${pOn ? 'bg-jade-soft text-jade border-jade/30' : 'bg-surface text-muted border-borderline'}`; }
-        const isD = state.settings.darkMode;
+        const isD = isDarkTheme();
         const st = document.getElementById('sidebar-theme-btn'); if (st) st.innerHTML = `<i data-lucide="${isD ? 'sun' : 'moon'}" class="w-3.5 h-3.5"></i><span>${isD ? 'Sáng' : 'Tối'}</span>`;
         const mt = document.getElementById('mobile-theme-btn'); if (mt) mt.innerHTML = `<i data-lucide="${isD ? 'sun' : 'moon'}" class="w-4 h-4"></i>`;
         const ss = document.getElementById('sidebar-subtitle'); if (ss) ss.textContent = `${state.settings.level} · Tiếng Trung giản thể`;
@@ -1608,6 +1831,7 @@
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                 <div><label class="font-semibold text-muted block mb-1">Tên hiển thị</label><input id="set-name" type="text" value="${escapeHtml(state.settings.displayName)}" class="w-full px-3 py-2 rounded-xl bg-elevated border border-borderline" /></div>
                 <div><label class="font-semibold text-muted block mb-1">Trình độ mục tiêu</label><select id="set-level" class="w-full px-3 py-2 rounded-xl bg-elevated border border-borderline">${['HSK1','HSK2','HSK3','HSK4','HSK5','HSK6','Tùy chỉnh'].map(l => `<option value="${l}" ${state.settings.level === l ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+                <div><label class="font-semibold text-muted block mb-1">Giao diện</label><select id="set-theme-mode" class="w-full px-3 py-2 rounded-xl bg-elevated border border-borderline"><option value="system" ${(state.settings.themeMode || 'light') === 'system' ? 'selected' : ''}>Theo thiết bị</option><option value="light" ${(state.settings.themeMode || 'light') === 'light' ? 'selected' : ''}>Sáng</option><option value="dark" ${(state.settings.themeMode || 'light') === 'dark' ? 'selected' : ''}>Tối</option></select></div>
                 <div class="sm:col-span-2"><div class="flex justify-between mb-1"><label class="font-semibold text-muted">Mục tiêu mỗi ngày</label><span class="font-semibold text-jade tabular-nums">${state.settings.dailyGoalMinutes} phút</span></div><input id="set-goal" type="range" min="10" max="120" step="5" value="${state.settings.dailyGoalMinutes}" class="w-full" /></div>
               </div>
               <div class="flex flex-wrap gap-2 pt-2 border-t border-borderline/60">
@@ -1663,7 +1887,7 @@
         if (state.ui.activeTab !== 'profile' || !window.Chart) return;
         if (studyChart) { studyChart.destroy(); studyChart = null; }
         if (skillChart) { skillChart.destroy(); skillChart = null; }
-        const isD = state.settings.darkMode, gC = isD ? 'rgba(255,255,255,0.08)' : 'rgba(24,22,19,0.06)', tC = isD ? '#B8B1A5' : '#514B43';
+        const isD = isDarkTheme(), gC = isD ? 'rgba(255,255,255,0.08)' : 'rgba(24,22,19,0.06)', tC = isD ? '#B8B1A5' : '#514B43';
         const c1 = document.getElementById('chart-study-time');
         if (c1) {
           const today = todayISO(), labels = [], vals = [];
@@ -1756,7 +1980,11 @@
         const tPy = () => { state.settings.showPinyin = !state.settings.showPinyin; persistState(); render(); };
         if (document.getElementById('sidebar-pinyin-btn')) document.getElementById('sidebar-pinyin-btn').onclick = tPy;
         if (document.getElementById('mobile-pinyin-btn')) document.getElementById('mobile-pinyin-btn').onclick = tPy;
-        const tTh = () => { state.settings.darkMode = !state.settings.darkMode; persistState(); render(); };
+        const tTh = () => {
+          const mode = state.settings.themeMode || (state.settings.darkMode ? 'dark' : 'light');
+          state.settings.themeMode = mode === 'system' ? 'dark' : mode === 'dark' ? 'light' : 'system';
+          persistState(); render();
+        };
         if (document.getElementById('sidebar-theme-btn')) document.getElementById('sidebar-theme-btn').onclick = tTh;
         if (document.getElementById('mobile-theme-btn')) document.getElementById('mobile-theme-btn').onclick = tTh;
 
@@ -1833,11 +2061,24 @@
         if (document.getElementById('btn-save-journal')) document.getElementById('btn-save-journal').onclick = () => { const today = todayISO(), l = document.getElementById('j-learned').value.trim(), d = document.getElementById('j-difficulty').value.trim(), tm = document.getElementById('j-tomorrow').value.trim(); const ex = state.journal.find(j => j.date === today); if (ex) { ex.learned = l; ex.difficulty = d; ex.tomorrow = tm; ex.updatedAt = nowTs(); } else state.journal.unshift({ id: uid('j'), date: today, learned: l, difficulty: d, tomorrow: tm, createdAt: nowTs(), updatedAt: nowTs() }); persistState(true); render(); showToast('Đã lưu nhật ký', 'jade'); };
         if (document.getElementById('set-name')) document.getElementById('set-name').onchange = (e) => { state.settings.displayName = e.target.value.trim() || 'Bạn học'; persistState(); };
         if (document.getElementById('set-level')) document.getElementById('set-level').onchange = (e) => { state.settings.level = e.target.value; persistState(); renderNav(); };
+        if (document.getElementById('set-theme-mode')) document.getElementById('set-theme-mode').onchange = (e) => {
+          state.settings.themeMode = e.target.value;
+          persistState(); render();
+        };
         if (document.getElementById('set-goal')) document.getElementById('set-goal').onchange = (e) => { state.settings.dailyGoalMinutes = Number(e.target.value); persistState(); render(); };
         document.querySelectorAll('[data-toggle-minimal]').forEach(b => b.onclick = () => { state.settings.minimalMode = !state.settings.minimalMode; persistState(); render(); });
         if (document.getElementById('btn-export-json')) document.getElementById('btn-export-json').onclick = () => { const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `mandarin-quest-backup-${todayISO()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); showToast('Đã xuất bản sao lưu JSON', 'jade'); };
-        if (document.getElementById('input-import-json')) document.getElementById('input-import-json').onchange = async (e) => { const f = e.target.files?.[0]; if (!f) return; try { const p = JSON.parse(await f.text()); if ((p.updatedAt || 0) < state.updatedAt) { showToast('Bản sao lưu cũ hơn dữ liệu hiện tại', 'gold'); return; } state = mergeState(p); persistState(true); render(); showToast('Khôi phục thành công', 'jade'); } catch (err) { showToast('File không hợp lệ', 'rose'); } };
+        if (document.getElementById('input-import-json')) document.getElementById('input-import-json').onchange = (e) => { const f = e.target.files?.[0]; if (f) importBackupFile(f); e.target.value = ''; };
         if (document.getElementById('btn-reset-confirm')) document.getElementById('btn-reset-confirm').onclick = () => { openModal(`<div class="p-6 space-y-4"><h3 class="text-lg font-semibold">Đặt lại dữ liệu?</h3><p class="text-xs text-muted">Xóa toàn bộ lịch sử phiên học, nhật ký và công trình trên trình duyệt này.</p><div class="flex gap-2"><button data-close-modal class="flex-1 py-2.5 rounded-xl bg-elevated text-sm font-medium">Hủy</button><button id="btn-do-reset" class="flex-1 py-2.5 rounded-xl bg-rose text-white text-sm font-semibold">Xác nhận</button></div></div>`); document.getElementById('btn-do-reset').onclick = () => { stopAmbientSound(); clearInterval(focusTickId); state = createDefaultState(); persistState(true); closeModal(); render(); showToast('Đã đặt lại dữ liệu', 'gold'); }; };
+      }
+
+      const systemThemeQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+      if (systemThemeQuery) {
+        const onSystemThemeChange = () => {
+          if ((state.settings.themeMode || 'light') === 'system') render();
+        };
+        if (systemThemeQuery.addEventListener) systemThemeQuery.addEventListener('change', onSystemThemeChange);
+        else if (systemThemeQuery.addListener) systemThemeQuery.addListener(onSystemThemeChange);
       }
 
       (async function init() {

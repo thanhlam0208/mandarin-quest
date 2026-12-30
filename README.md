@@ -43,3 +43,22 @@ Nếu muốn đồng bộ tự động giữa iPhone và máy tính:
    }
    ```
 4. Không bao giờ commit mật khẩu hoặc service-account key vào repo GitHub.
+
+
+## 4. Bản nâng cấp 3.1.0 — Reliability & Premium UX
+
+Bản 3.1.0 tập trung củng cố nền tảng hiện có, không thay thế cấu trúc dữ liệu hoặc xóa tiến độ học:
+
+- IndexedDB ghi tuần tự để giảm nguy cơ các lần lưu chồng lấn.
+- Giữ snapshot gần nhất làm bản dự phòng trong IndexedDB và localStorage.
+- Khi khởi động, chọn snapshot hợp lệ có `updatedAt` mới nhất giữa các bản lưu.
+- Khôi phục JSON có kiểm tra cấu trúc, giới hạn file 10 MB, hiển thị thông tin bản sao lưu và yêu cầu xác nhận.
+- Cảnh báo nếu bản sao lưu cũ hơn dữ liệu hiện tại; giữ bản hiện tại trước khi khôi phục.
+- Hỗ trợ giao diện Theo thiết bị / Sáng / Tối; dữ liệu phiên bản cũ được ánh xạ tương thích.
+- Tôn trọng cài đặt giảm chuyển động của hệ điều hành, bổ sung focus-visible và cho phép phóng to trang trên iPhone.
+- Service Worker ưu tiên mạng cho trang điều hướng, giúp nhận phiên bản mới; chỉ dọn cache thuộc Mandarin Quest, không xóa cache của ứng dụng khác cùng origin.
+- GitHub Actions kiểm tra cú pháp JavaScript nội tuyến, service worker và manifest.
+
+### Lưu ý về dữ liệu
+
+Bản dự phòng tự động là lớp phục hồi bổ sung, không thay thế việc xuất JSON định kỳ ra iCloud Drive hoặc nơi lưu trữ riêng. IndexedDB/localStorage vẫn nằm trong phạm vi dữ liệu trình duyệt của từng thiết bị; phiên bản này chưa đồng bộ tự động giữa iPhone và máy tính.
