@@ -641,9 +641,9 @@
           && Array.isArray(value.tasks) && Array.isArray(value.vocab));
       }
 
-      function readLocalState() {
+      function readLocalState(key = STORAGE_KEY) {
         try {
-          const raw = localStorage.getItem(STORAGE_KEY);
+          const raw = localStorage.getItem(key);
           if (!raw) return null;
           const parsed = JSON.parse(raw);
           return isUsableState(parsed) ? parsed : null;
@@ -694,7 +694,9 @@
           dbInstance = null;
         }
         const local = readLocalState();
+        const localBackup = readLocalState(STORAGE_KEY + '_backup_v1');
         if (local) candidates.push({ value: local, source: 'LocalStorage' });
+        if (localBackup) candidates.push({ value: localBackup, source: 'Bản dự phòng LocalStorage' });
 
         if (!candidates.length) {
           state = createDefaultState();
@@ -738,6 +740,13 @@
               try { await idbSet(IDB_KEY, snapshot); idbSaved = true; } catch (_) {}
             }
             try {
+              const previousRaw = localStorage.getItem(STORAGE_KEY);
+              if (previousRaw) {
+                try {
+                  const previousState = JSON.parse(previousRaw);
+                  if (isUsableState(previousState)) localStorage.setItem(STORAGE_KEY + '_backup_v1', previousRaw);
+                } catch (_) {}
+              }
               localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
               localSaved = true;
             } catch (_) {}
