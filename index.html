@@ -764,7 +764,7 @@
                 sourceIds: item.sourceIds, levels: item.levels, officialLevel: item.level,
                 senses: item.senses, exampleZh: '', examplePinyin: '', exampleVi: '',
                 collocations: [], synonyms: [], antonyms: [], usage: '',
-                srs: { reps: 0, interval: 0, ease: 2.5, dueAt: now, lapses: 0, status: 'new' },
+                srs: { reps: 0, interval: 0, ease: 2.5, dueAt: now + 365 * 86400000, lapses: 0, status: 'new' },
                 createdAt: now, updatedAt: now
               };
               state.vocab.push(existing);
@@ -1592,7 +1592,7 @@
             <div class="flex flex-wrap gap-1.5 justify-center">
               ${[{ id: 'zh-vi', label: 'Hán tự → Nghĩa' }, { id: 'vi-zh', label: 'Nghĩa → Hán tự' }, { id: 'audio', label: 'Nghe → Nhận diện' }].map(m => `<button data-fc-mode="${m.id}" class="px-3 py-1.5 rounded-full text-xs font-medium border spring ${state.ui.flashcardMode === m.id ? 'bg-jade text-jade-ink border-jade' : 'bg-surface text-secondary border-borderline'}">${m.label}</button>`).join('')}
             </div>
-            ${!card ? `<div class="card p-10 text-center space-y-3"><div class="w-12 h-12 rounded-2xl bg-jade-soft text-jade mx-auto flex items-center justify-center"><i data-lucide="check-check" class="w-6 h-6"></i></div><h3 class="text-lg font-semibold">Bạn đã ôn hết từ đến hạn!</h3><button id="btn-practice-any" class="px-4 py-2 rounded-xl bg-elevated text-xs font-semibold press">Ôn tự do 1 thẻ bất kỳ</button></div>` : `
+            ${!card ? `<div class="card p-10 text-center space-y-3"><div class="w-12 h-12 rounded-2xl bg-jade-soft text-jade mx-auto flex items-center justify-center"><i data-lucide="check-check" class="w-6 h-6"></i></div><h3 class="text-lg font-semibold">Bạn đã ôn hết từ đến hạn!</h3><button id="btn-practice-any" class="px-4 py-2 rounded-xl bg-elevated text-xs font-semibold press">Học 1 từ mới / ôn tự do</button></div>` : `
               <div class="card p-7 sm:p-10 text-center space-y-5 cursor-pointer select-none min-h-[275px] flex flex-col justify-center" id="flashcard-stage">
                 <div class="flex items-center justify-between text-xs text-muted">
                   <span>${escapeHtml(card.level)} · ${escapeHtml(card.category)}${card.radical ? ` · 部首 ${escapeHtml(card.radical)}` : ''}</span>
@@ -1600,14 +1600,14 @@
                 </div>
                 ${!state.ui.flashcardFlipped ? `
                   <div class="py-5 space-y-2">
-                    ${state.ui.flashcardMode === 'zh-vi' ? `<div class="font-zh text-5xl sm:text-6xl font-bold">${escapeHtml(card.hanzi)}</div>${state.settings.showPinyin ? `<div class="text-base font-semibold">${renderPy(card.pinyin)}</div>` : ''}` : state.ui.flashcardMode === 'vi-zh' ? `<div class="text-2xl sm:text-3xl font-semibold">${escapeHtml(card.meaning)}</div><div class="text-xs text-muted">${escapeHtml(card.pos)}</div>` : `<div class="w-16 h-16 mx-auto rounded-2xl bg-teal-soft text-teal flex items-center justify-center"><i data-lucide="headphones" class="w-8 h-8"></i></div><p class="text-sm text-muted">Nhấn “Nghe (R)” để nghe âm thanh trước</p>`}
+                    ${state.ui.flashcardMode === 'zh-vi' ? `<div class="font-zh text-5xl sm:text-6xl font-bold">${escapeHtml(card.hanzi)}</div>${state.settings.showPinyin ? `<div class="text-base font-semibold">${renderPy(card.pinyin)}</div>` : ''}` : state.ui.flashcardMode === 'vi-zh' ? `<div class="text-2xl sm:text-3xl font-semibold">${escapeHtml(card.meaningVi || card.meaning || card.meaningEn || '')}</div><div class="text-xs text-muted">${escapeHtml(card.pos)}</div>` : `<div class="w-16 h-16 mx-auto rounded-2xl bg-teal-soft text-teal flex items-center justify-center"><i data-lucide="headphones" class="w-8 h-8"></i></div><p class="text-sm text-muted">Nhấn “Nghe (R)” để nghe âm thanh trước</p>`}
                   </div>
                   <div class="text-xs text-muted">Chạm thẻ hoặc nhấn Space để xem đáp án</div>
                 ` : `
                   <div class="py-2 space-y-2 view-in">
                     <div class="font-zh text-4xl font-bold">${escapeHtml(card.hanzi)}</div>
                     <div class="text-sm font-semibold">${renderPy(card.pinyin)}</div>
-                    <div class="text-lg font-semibold">${escapeHtml(card.meaning)}</div>
+                    <div class="text-lg font-semibold">${escapeHtml(card.meaningVi || card.meaning || card.meaningEn || '')}</div>
                     ${card.exampleZh ? `<div class="max-w-md mx-auto mt-3 p-3 rounded-2xl bg-elevated/70 text-xs text-left space-y-0.5"><div class="font-zh font-medium">${escapeHtml(card.exampleZh)}</div><div class="text-muted">${escapeHtml(card.exampleVi || '')}</div></div>` : ''}
                   </div>
                 `}
@@ -2131,7 +2131,7 @@
         if (document.getElementById('flashcard-stage')) document.getElementById('flashcard-stage').onclick = flip;
         if (document.getElementById('btn-flip-card')) document.getElementById('btn-flip-card').onclick = flip;
         document.querySelectorAll('[data-rate-card]').forEach(b => b.onclick = () => rateFlashcard(b.getAttribute('data-card-id'), Number(b.getAttribute('data-rate-card'))));
-        if (document.getElementById('btn-practice-any')) document.getElementById('btn-practice-any').onclick = () => { const pick = state.vocab[Math.floor(Math.random() * state.vocab.length)]; if (!pick) return; pick.srs.dueAt = nowTs() - 1000; state.ui.flashcardQueueId = pick.id; state.ui.flashcardFlipped = false; render(); };
+        if (document.getElementById('btn-practice-any')) document.getElementById('btn-practice-any').onclick = () => { const newWords = state.vocab.filter(v => v.srs?.status === 'new' && (v.srs?.reps || 0) === 0); const pool = newWords.length ? newWords : state.vocab; const pick = pool[Math.floor(Math.random() * pool.length)]; if (!pick) return; pick.srs = pick.srs || { reps: 0, interval: 0, ease: 2.5, lapses: 0, status: 'new' }; pick.srs.dueAt = nowTs() - 1000; state.ui.flashcardQueueId = pick.id; state.ui.flashcardFlipped = false; render(); };
         document.querySelectorAll('[data-quiz-pick]').forEach(b => b.onclick = () => { const pid = b.getAttribute('data-quiz-pick'), tid = b.getAttribute('data-quiz-target'), ok = pid === tid; state.ui.quizFeedback = { pickedId: pid, correct: ok }; const rid = uid('rev'); state.reviews.unshift({ id: rid, vocabId: tid, rating: ok ? 3 : 1, date: todayISO(), createdAt: nowTs() }); updateStreakForToday(); if (ok) applyReward(`quiz:${rid}`, { exp: 12, gold: 4, knowledgePoints: 4 }); persistState(); render(); });
         if (document.getElementById('btn-quiz-next')) document.getElementById('btn-quiz-next').onclick = () => { const ot = state.vocab.filter(v => v.id !== state.ui.quizCurrentId); state.ui.quizCurrentId = ot.length ? ot[Math.floor(Math.random() * ot.length)].id : state.vocab[0]?.id; state.ui.quizFeedback = null; render(); };
         document.querySelectorAll('[data-course-idx]').forEach(b => b.onclick = () => { state.ui.courseIdx = Number(b.getAttribute('data-course-idx')); state.ui.courseFeedback = null; render(); });
