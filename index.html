@@ -251,7 +251,7 @@
         <div class="w-10 h-10 rounded-2xl bg-jade text-jade-ink flex items-center justify-center shadow-soft font-zh font-bold text-lg">文</div>
         <div>
           <h1 class="text-[15.5px] font-semibold tracking-tight leading-tight">Mandarin Quest</h1>
-          <p class="text-[11px] text-muted" id="sidebar-subtitle">HSK4 · Tiếng Trung giản thể</p>
+          <p class="text-[11px] text-muted" id="sidebar-subtitle">HSK4 · HSK 2.0 · Tiếng Trung giản thể</p>
         </div>
       </div>
 
@@ -282,7 +282,7 @@
           <div class="w-8 h-8 rounded-xl bg-jade text-jade-ink flex items-center justify-center font-zh font-bold text-sm shadow-soft">文</div>
           <div>
             <div class="text-[14px] font-semibold leading-tight tracking-tight">Mandarin Quest</div>
-            <div class="text-[10.5px] text-muted" id="mobile-subtitle">HSK4 · Local-first</div>
+            <div class="text-[10.5px] text-muted" id="mobile-subtitle">HSK4 · HSK 2.0 · Local-first</div>
           </div>
         </div>
         <div class="flex items-center gap-1.5">
@@ -307,7 +307,9 @@
       // ============================================================
       // 1. CONSTANTS & CURATED DATA (Pleco/HelloChinese/Anki/Forest)
       // ============================================================
-      const APP_VERSION = '3.1.0';
+      const APP_VERSION = '3.2.0';
+      let HSK_COURSE = [];
+      let hskCatalogLoadError = false;
       const STORAGE_KEY = 'mandarin_quest_state_v1';
       const IDB_NAME = 'mandarin_quest_db';
       const IDB_STORE = 'kv';
@@ -545,6 +547,7 @@
             { id: 't_starter_2', title: 'Một phiên Pomodoro tập trung sâu', date: today, time: '20:00', estimatedMinutes: 25, actualMinutes: 0, priority: 'medium', skill: 'Reading', repeat: 'none', completed: false, createdAt: t, updatedAt: t },
           ],
           vocab: createStarterVocab(),
+          courseProgress: {},
           buildings: {},
           realRewards: [
             { id: 'rr_1', title: '1 ly cà phê sữa đá yêu thích', costGold: 120, redeemedCount: 0, createdAt: t, updatedAt: t },
@@ -558,7 +561,7 @@
             vocabFilter: 'ALL', vocabSearch: '',
             flashcardMode: 'zh-vi', flashcardFlipped: false, flashcardQueueId: null,
             quizCurrentId: null, quizFeedback: null,
-            grammarIdx: 0, grammarAnswers: {},
+            grammarIdx: 0, grammarAnswers: {}, courseIdx: 0, courseFeedback: null,
             listenIdx: 0, listenRate: 0.9, listenShowVi: true, listenAnswers: {},
             speakIdx: 0,
             rwMode: 'reading', rwAnswer: null, writingCharIdx: 0, showGhostChar: true,
@@ -672,6 +675,7 @@
           reviews: Array.isArray(saved.reviews) ? saved.reviews : [],
           tasks: Array.isArray(saved.tasks) ? saved.tasks : def.tasks,
           vocab: Array.isArray(saved.vocab) ? saved.vocab : def.vocab,
+          courseProgress: saved.courseProgress && typeof saved.courseProgress === 'object' ? saved.courseProgress : {},
           realRewards: Array.isArray(saved.realRewards) ? saved.realRewards : def.realRewards,
           journal: Array.isArray(saved.journal) ? saved.journal : [],
         };
@@ -719,6 +723,66 @@
             localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
           }
         } catch (_) {}
+      }
+
+      async function loadHskLearningContent() {
+        try {
+          const [vocabResponse, courseResponse] = await Promise.all([
+            fetch('./data/hsk20-vocabulary.json', { cache: 'no-cache' }),
+            fetch('./data/hsk20-lessons.json', { cache: 'no-cache' })
+          ]);
+          if (!vocabResponse.ok || !courseResponse.ok) throw new Error('HSK data unavailable');
+          const catalog = await vocabResponse.json();
+          const course = await courseResponse.json();
+          if (catalog.schemaVersion !== 1 || !Array.isArray(catalog.items) || catalog.syllabusEntries !== 1200) throw new Error('Invalid HSK vocabulary catalog');
+          if (course.schemaVersion !== 1 || !Array.isArray(course.lessons)) throw new Error('Invalid HSK course');
+          HSK_COURSE = course.lessons;
+          const now = nowTs();
+          const byHanzi = new Map(state.vocab.map(v => [v.hanzi, v]));
+          let added = 0;
+          for (const item of catalog.items) {
+            let existing = byHanzi.get(item.hanzi);
+            if (existing) {
+              const wasCatalog = existing.source === 'HSK 2.0 (2009)';
+              existing.source = 'HSK 2.0 (2009)';
+              existing.sourceIds = item.sourceIds;
+              existing.levels = item.levels;
+              existing.officialLevel = item.level;
+              existing.meaningEn = item.meaningEn;
+              existing.meaningVi = item.meaningVi || existing.meaningVi || '';
+              existing.pos = existing.pos || item.pos;
+              existing.pinyin = existing.pinyin || item.pinyin;
+              existing.radical = existing.radical || item.radical;
+              existing.senses = item.senses;
+              if (!existing.meaning || wasCatalog) existing.meaning = item.meaningVi || item.meaningEn || 'Chưa có nghĩa';
+              existing.updatedAt = existing.updatedAt || now;
+            } else {
+              existing = {
+                id: item.id, hanzi: item.hanzi, pinyin: item.pinyin,
+                meaning: item.meaningVi || item.meaningEn || 'Chưa có nghĩa', meaningVi: item.meaningVi || '',
+                meaningEn: item.meaningEn, pos: item.pos, level: item.level,
+                category: item.level, radical: item.radical, source: item.source,
+                sourceIds: item.sourceIds, levels: item.levels, officialLevel: item.level,
+                senses: item.senses, exampleZh: '', examplePinyin: '', exampleVi: '',
+                collocations: [], synonyms: [], antonyms: [], usage: '',
+                srs: { reps: 0, interval: 0, ease: 2.5, dueAt: now + 365 * 86400000, lapses: 0, status: 'new' },
+                createdAt: now, updatedAt: now
+              };
+              state.vocab.push(existing);
+              byHanzi.set(item.hanzi, existing);
+              added++;
+            }
+          }
+          state.hskCatalogVersion = 'hsk20-level1-4-1200-v1';
+          state.hskCatalogStats = { syllabusEntries: catalog.syllabusEntries, uniqueHeadwords: catalog.uniqueHeadwords, newAtLevel4: catalog.newAtLevel4 };
+          state.courseProgress = state.courseProgress || {};
+          if (added) await persistState(true);
+          return { added, total: catalog.uniqueHeadwords };
+        } catch (error) {
+          hskCatalogLoadError = true;
+          console.warn('HSK learning content:', error);
+          return null;
+        }
       }
 
       let saveTimer = null;
@@ -1403,6 +1467,7 @@
       function renderLearn() {
         const sub = state.ui.learnSubTab, stats = getVocabStats();
         const tabs = [
+          { id: 'course', label: 'Lộ trình', icon: 'graduation-cap' },
           { id: 'vocab', label: 'Từ vựng', icon: 'list' },
           { id: 'flashcard', label: `SRS (${stats.due})`, icon: 'layers' },
           { id: 'quiz', label: 'Trắc nghiệm', icon: 'help-circle' },
@@ -1424,7 +1489,8 @@
             <div class="grid grid-cols-4 sm:grid-cols-8 gap-1.5">
               ${tabs.map(t => `<button data-learn-sub="${t.id}" class="flex flex-col items-center justify-center gap-1 py-2 px-1.5 rounded-2xl text-[10.5px] font-semibold border spring ${sub === t.id ? 'bg-jade text-jade-ink border-jade shadow-soft' : 'bg-surface text-secondary border-borderline hover:text-ink'}"><i data-lucide="${t.icon}" class="w-4 h-4"></i><span class="truncate max-w-full">${t.label}</span></button>`).join('')}
             </div>
-            ${sub === 'vocab' ? renderVocabList()
+            ${sub === 'course' ? renderCourseModule()
+              : sub === 'vocab' ? renderVocabList()
               : sub === 'flashcard' ? renderFlashcardStudio(stats)
               : sub === 'quiz' ? renderQuizMode()
               : sub === 'grammar' ? renderGrammarModule()
@@ -1436,18 +1502,61 @@
         `;
       }
 
-      function renderVocabList() {
-        const cats = ['ALL', 'HSK4', 'Sản xuất', 'SAP', 'MES', 'Công việc'];
-        const q = (state.ui.vocabSearch || '').trim().toLowerCase();
-        const filtered = state.vocab.filter(v => (state.ui.vocabFilter === 'ALL' || v.category === state.ui.vocabFilter) && (!q || v.hanzi.includes(q) || v.pinyin.toLowerCase().includes(q) || v.meaning.toLowerCase().includes(q)));
+      function renderCourseModule() {
+        if (!HSK_COURSE.length) return `<div class="card p-6 text-center space-y-2"><div class="font-semibold">Đang tải giáo trình HSK 2.0…</div><p class="text-xs text-muted">Nếu đang offline lần đầu, hãy kết nối Internet để tải nội dung.</p></div>`;
+        const idx = Math.max(0, Math.min(HSK_COURSE.length - 1, Number(state.ui.courseIdx) || 0));
+        const lesson = HSK_COURSE[idx], progress = state.courseProgress || {};
+        const done = HSK_COURSE.filter(x => progress[x.id]?.completedAt).length;
+        const picked = state.ui.courseFeedback?.lessonId === lesson.id ? state.ui.courseFeedback.answer : null;
+        const pct = Math.round(done / HSK_COURSE.length * 100);
         return `
           <div class="space-y-4">
+            <div class="card p-4 sm:p-5 space-y-3">
+              <div class="flex items-start justify-between gap-3">
+                <div><div class="text-[10px] uppercase tracking-[.16em] text-gold font-bold">Mandarin Quest · HSK 2.0</div><h3 class="text-lg font-semibold mt-1">Lộ trình HSK4 có hệ thống</h3><p class="text-xs text-muted mt-1">12 bài học theo chủ đề · Từ vựng, ngữ pháp, hội thoại và đọc hiểu</p></div>
+                <div class="text-right shrink-0"><div class="text-2xl font-bold tabular-nums text-jade">${done}/${HSK_COURSE.length}</div><div class="text-[10px] text-muted">bài hoàn thành</div></div>
+              </div>
+              <div class="h-2 rounded-full bg-elevated overflow-hidden"><div class="h-full rounded-full bg-jade transition-all" style="width:${pct}%"></div></div>
+              <div class="flex flex-wrap gap-2 text-[10px] text-muted"><span>1.200 mục từ theo danh mục HSK 2.0</span><span>•</span><span>600 mục mới ở cấp 4</span><span>•</span><span>12 bài học biên soạn riêng</span></div>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              ${HSK_COURSE.map((x,i)=>`<button data-course-idx="${i}" class="relative p-3 rounded-2xl border text-left transition-all ${idx===i?'bg-jade-soft border-jade text-jade':'bg-surface border-borderline text-secondary'}"><div class="flex items-center justify-between"><span class="text-[10px] font-bold tracking-wide">BÀI ${String(i+1).padStart(2,'0')}</span><i data-lucide="${progress[x.id]?.completedAt?'check-circle-2':'circle'}" class="w-3.5 h-3.5"></i></div><div class="text-[11px] font-semibold mt-2 leading-snug">${escapeHtml(x.title)}</div></button>`).join('')}
+            </div>
+            <div class="card p-5 sm:p-6 space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2"><span class="px-2.5 py-1 rounded-lg bg-gold-soft text-gold text-[10px] font-bold">${escapeHtml(lesson.topic)}</span><span class="text-[10px] text-muted">Bài ${idx+1} / ${HSK_COURSE.length}</span></div>
+              <div><h3 class="text-xl font-semibold">${escapeHtml(lesson.title)}</h3><p class="text-xs text-muted mt-1">${escapeHtml(lesson.objective)}</p></div>
+              <div class="rounded-2xl bg-elevated/60 p-4 space-y-2"><div class="text-[10px] uppercase tracking-wider text-muted font-bold">Ngữ pháp trọng tâm</div><div class="font-zh text-lg font-bold text-jade">${escapeHtml(lesson.grammar.title)}</div><div class="font-zh text-sm">${escapeHtml(lesson.grammar.formula)}</div><p class="text-xs text-secondary leading-relaxed">${escapeHtml(lesson.grammar.explain)}</p>
+                ${lesson.grammar.examples.map(ex=>`<div class="pt-2 border-t border-borderline/60 space-y-1"><div class="font-zh text-sm">${escapeHtml(ex[0])}</div>${state.settings.showPinyin?`<div class="text-[11px]">${renderPy(ex[1])}</div>`:''}<div class="text-xs text-muted">${escapeHtml(ex[2])}</div><button data-speak="${escapeHtml(ex[0])}" class="text-[10px] text-jade font-semibold">▶ Nghe câu mẫu</button></div>`).join('')}
+              </div>
+              <div class="space-y-2"><div class="text-xs font-bold">Từ khóa bài học</div><div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${lesson.vocab.map(v=>`<div class="rounded-xl border border-borderline p-2.5"><div class="font-zh text-base font-bold">${escapeHtml(v[0])}</div><div class="text-[10px] text-muted">${renderPy(v[1])}</div><div class="text-xs mt-1">${escapeHtml(v[2])}</div><button data-speak="${escapeHtml(v[0])}" class="text-[10px] text-jade mt-1">Nghe phát âm</button></div>`).join('')}</div></div>
+              <div class="space-y-2"><div class="text-xs font-bold">Hội thoại ngắn</div>${lesson.dialogue.map(d=>`<div class="p-3 rounded-xl bg-elevated/55 space-y-1"><div class="text-[10px] text-muted">Người ${escapeHtml(d[0])}</div><div class="font-zh text-sm">${escapeHtml(d[1])}</div>${state.settings.showPinyin?`<div class="text-[10px]">${renderPy(d[2])}</div>`:''}<div class="text-xs text-secondary">${escapeHtml(d[3])}</div><button data-speak="${escapeHtml(d[1])}" class="text-[10px] text-jade font-semibold">▶ Nghe câu</button></div>`).join('')}</div>
+              <div class="space-y-2"><div class="text-xs font-bold">Đọc hiểu</div><div class="p-4 rounded-xl bg-elevated/55"><p class="font-zh text-sm leading-8">${escapeHtml(lesson.reading)}</p></div><div class="text-xs font-semibold">${escapeHtml(lesson.question)}</div><div class="grid gap-2">${lesson.options.map((o,i)=>`<button data-course-answer="${i}" class="text-left p-3 rounded-xl border text-xs ${picked===null?'bg-surface border-borderline':i===lesson.answer?'bg-jade-soft border-jade text-jade':i===picked?'bg-rose-soft border-rose text-rose':'bg-surface border-borderline opacity-60'}">${String.fromCharCode(65+i)}. ${escapeHtml(o)}</button>`).join('')}</div>
+                ${picked!==null?`<div class="text-xs font-semibold ${picked===lesson.answer?'text-jade':'text-rose'}">${picked===lesson.answer?'Chính xác! Bài học đã được ghi nhận.':'Chưa chính xác. Hãy đọc lại đoạn văn và thử lại.'}</div>`:''}
+              </div>
+              <div class="flex gap-2 pt-2"><button id="btn-course-prev" ${idx===0?'disabled':''} class="flex-1 py-2.5 rounded-xl bg-elevated text-xs font-semibold">Bài trước</button><button id="btn-course-next" ${idx===HSK_COURSE.length-1?'disabled':''} class="flex-1 py-2.5 rounded-xl bg-jade text-jade-ink text-xs font-semibold">Bài tiếp theo</button></div>
+            </div>
+          </div>`;
+      }
+
+      function renderVocabList() {
+        const cats = ['ALL', 'HSK1', 'HSK2', 'HSK3', 'HSK4', 'Sản xuất', 'SAP', 'MES', 'Công việc'];
+        const q = (state.ui.vocabSearch || '').trim().toLowerCase();
+        const filtered = state.vocab.filter(v => (state.ui.vocabFilter === 'ALL' || (/^HSK[1-4]$/.test(state.ui.vocabFilter) ? (v.levels || [v.category]).includes(state.ui.vocabFilter) : v.category === state.ui.vocabFilter)) && (!q || v.hanzi.includes(q) || v.pinyin.toLowerCase().includes(q) || (v.meaning || '').toLowerCase().includes(q) || (v.meaningEn || '').toLowerCase().includes(q) || (v.meaningVi || '').toLowerCase().includes(q)));
+        const pageSize = 36, totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+        state.ui.vocabPage = Math.max(0, Math.min(totalPages - 1, Number(state.ui.vocabPage) || 0));
+        const pageItems = filtered.slice(state.ui.vocabPage * pageSize, (state.ui.vocabPage + 1) * pageSize);
+        return `
+          <div class="space-y-4">
+            <div class="card p-3.5 sm:p-4 border border-gold/20 bg-gold-soft/30 space-y-1.5">
+              <div class="flex items-center justify-between gap-2"><div class="text-xs font-bold">Danh mục HSK 2.0 · 2009</div><span class="text-[10px] text-gold font-semibold">Cấp 1–4</span></div>
+              <div class="text-[11px] text-secondary leading-relaxed">1.200 mục từ theo danh mục tích lũy · 1.193 thẻ từ sau khi gộp các mục trùng chữ khác nghĩa/cách đọc · 600 mục mới ở HSK4. Pinyin, từ loại và chú giải Anh ngữ được giữ từ dữ liệu nguồn; nghĩa Việt có thể bổ sung/chỉnh sửa trong thẻ từ.</div>
+            </div>
             <div class="flex flex-col sm:flex-row gap-2.5">
               <div class="relative flex-1"><i data-lucide="search" class="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2"></i><input id="vocab-search-input" type="text" value="${escapeHtml(state.ui.vocabSearch)}" placeholder="Tìm chữ Hán, pinyin hoặc nghĩa tiếng Việt..." class="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-surface border border-borderline text-xs focus:outline-none focus:border-jade" /></div>
               <div class="flex gap-1.5 overflow-x-auto no-scrollbar">${cats.map(c => `<button data-vocab-filter="${c}" class="px-3 py-2 rounded-xl text-xs font-medium whitespace-nowrap border spring ${state.ui.vocabFilter === c ? 'bg-jade-soft text-jade border-jade/40' : 'bg-surface text-secondary border-borderline'}">${c === 'ALL' ? 'Tất cả' : c}</button>`).join('')}</div>
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-              ${filtered.length === 0 ? `<div class="md:col-span-2 card p-8 text-center text-sm text-muted">Không tìm thấy từ vựng.</div>` : filtered.map(v => `
+              ${filtered.length === 0 ? `<div class="md:col-span-2 card p-8 text-center text-sm text-muted">Không tìm thấy từ vựng.</div>` : pageItems.map(v => `
                 <div class="card p-4 space-y-2.5 hover:border-jade/35 spring">
                   <div class="flex items-start justify-between gap-2">
                     <div>
@@ -1455,7 +1564,7 @@
                         <span class="font-zh text-2xl font-bold">${escapeHtml(v.hanzi)}</span>
                         ${state.settings.showPinyin ? `<span class="text-xs font-semibold">${renderPy(v.pinyin)}</span>` : ''}
                       </div>
-                      <div class="text-[13.5px] font-medium mt-0.5">${escapeHtml(v.meaning)}</div>
+                      <div class="text-[13.5px] font-medium mt-0.5">${escapeHtml(v.meaningVi || v.meaning || v.meaningEn || "")}</div>${v.meaningEn && v.meaningVi ? `<div class="text-[10px] text-muted mt-0.5">EN: ${escapeHtml(v.meaningEn)}</div>` : v.source === "HSK 2.0 (2009)" ? `<div class="text-[10px] text-muted mt-0.5">Nghĩa Anh tham khảo · Có thể chỉnh sửa để thêm nghĩa Việt</div>` : ""}
                     </div>
                     <div class="flex items-center gap-1 shrink-0">
                       <button data-speak="${escapeHtml(v.hanzi)}" class="w-8 h-8 rounded-xl bg-elevated hover:bg-jade-soft hover:text-jade flex items-center justify-center spring"><i data-lucide="volume-2" class="w-4 h-4"></i></button>
@@ -1473,6 +1582,7 @@
                 </div>
               `).join('')}
             </div>
+            ${filtered.length > pageSize ? `<div class="flex items-center justify-between gap-3 card p-3"><div class="text-[11px] text-muted">${state.ui.vocabPage * pageSize + 1}–${Math.min((state.ui.vocabPage + 1) * pageSize, filtered.length)} / ${filtered.length} từ</div><div class="flex gap-2"><button data-vocab-page="prev" ${state.ui.vocabPage === 0 ? 'disabled' : ''} class="px-3 py-2 rounded-xl bg-elevated text-xs font-semibold">Trước</button><span class="self-center text-[11px] text-muted">${state.ui.vocabPage + 1}/${totalPages}</span><button data-vocab-page="next" ${state.ui.vocabPage >= totalPages - 1 ? 'disabled' : ''} class="px-3 py-2 rounded-xl bg-jade text-jade-ink text-xs font-semibold">Tiếp</button></div></div>` : ''}
           </div>
         `;
       }
@@ -1491,7 +1601,7 @@
             <div class="flex flex-wrap gap-1.5 justify-center">
               ${[{ id: 'zh-vi', label: 'Hán tự → Nghĩa' }, { id: 'vi-zh', label: 'Nghĩa → Hán tự' }, { id: 'audio', label: 'Nghe → Nhận diện' }].map(m => `<button data-fc-mode="${m.id}" class="px-3 py-1.5 rounded-full text-xs font-medium border spring ${state.ui.flashcardMode === m.id ? 'bg-jade text-jade-ink border-jade' : 'bg-surface text-secondary border-borderline'}">${m.label}</button>`).join('')}
             </div>
-            ${!card ? `<div class="card p-10 text-center space-y-3"><div class="w-12 h-12 rounded-2xl bg-jade-soft text-jade mx-auto flex items-center justify-center"><i data-lucide="check-check" class="w-6 h-6"></i></div><h3 class="text-lg font-semibold">Bạn đã ôn hết từ đến hạn!</h3><button id="btn-practice-any" class="px-4 py-2 rounded-xl bg-elevated text-xs font-semibold press">Ôn tự do 1 thẻ bất kỳ</button></div>` : `
+            ${!card ? `<div class="card p-10 text-center space-y-3"><div class="w-12 h-12 rounded-2xl bg-jade-soft text-jade mx-auto flex items-center justify-center"><i data-lucide="check-check" class="w-6 h-6"></i></div><h3 class="text-lg font-semibold">Bạn đã ôn hết từ đến hạn!</h3><button id="btn-practice-any" class="px-4 py-2 rounded-xl bg-elevated text-xs font-semibold press">Học 1 từ mới / ôn tự do</button></div>` : `
               <div class="card p-7 sm:p-10 text-center space-y-5 cursor-pointer select-none min-h-[275px] flex flex-col justify-center" id="flashcard-stage">
                 <div class="flex items-center justify-between text-xs text-muted">
                   <span>${escapeHtml(card.level)} · ${escapeHtml(card.category)}${card.radical ? ` · 部首 ${escapeHtml(card.radical)}` : ''}</span>
@@ -1499,14 +1609,14 @@
                 </div>
                 ${!state.ui.flashcardFlipped ? `
                   <div class="py-5 space-y-2">
-                    ${state.ui.flashcardMode === 'zh-vi' ? `<div class="font-zh text-5xl sm:text-6xl font-bold">${escapeHtml(card.hanzi)}</div>${state.settings.showPinyin ? `<div class="text-base font-semibold">${renderPy(card.pinyin)}</div>` : ''}` : state.ui.flashcardMode === 'vi-zh' ? `<div class="text-2xl sm:text-3xl font-semibold">${escapeHtml(card.meaning)}</div><div class="text-xs text-muted">${escapeHtml(card.pos)}</div>` : `<div class="w-16 h-16 mx-auto rounded-2xl bg-teal-soft text-teal flex items-center justify-center"><i data-lucide="headphones" class="w-8 h-8"></i></div><p class="text-sm text-muted">Nhấn “Nghe (R)” để nghe âm thanh trước</p>`}
+                    ${state.ui.flashcardMode === 'zh-vi' ? `<div class="font-zh text-5xl sm:text-6xl font-bold">${escapeHtml(card.hanzi)}</div>${state.settings.showPinyin ? `<div class="text-base font-semibold">${renderPy(card.pinyin)}</div>` : ''}` : state.ui.flashcardMode === 'vi-zh' ? `<div class="text-2xl sm:text-3xl font-semibold">${escapeHtml(card.meaningVi || card.meaning || card.meaningEn || '')}</div><div class="text-xs text-muted">${escapeHtml(card.pos)}</div>` : `<div class="w-16 h-16 mx-auto rounded-2xl bg-teal-soft text-teal flex items-center justify-center"><i data-lucide="headphones" class="w-8 h-8"></i></div><p class="text-sm text-muted">Nhấn “Nghe (R)” để nghe âm thanh trước</p>`}
                   </div>
                   <div class="text-xs text-muted">Chạm thẻ hoặc nhấn Space để xem đáp án</div>
                 ` : `
                   <div class="py-2 space-y-2 view-in">
                     <div class="font-zh text-4xl font-bold">${escapeHtml(card.hanzi)}</div>
                     <div class="text-sm font-semibold">${renderPy(card.pinyin)}</div>
-                    <div class="text-lg font-semibold">${escapeHtml(card.meaning)}</div>
+                    <div class="text-lg font-semibold">${escapeHtml(card.meaningVi || card.meaning || card.meaningEn || '')}</div>
                     ${card.exampleZh ? `<div class="max-w-md mx-auto mt-3 p-3 rounded-2xl bg-elevated/70 text-xs text-left space-y-0.5"><div class="font-zh font-medium">${escapeHtml(card.exampleZh)}</div><div class="text-muted">${escapeHtml(card.exampleVi || '')}</div></div>` : ''}
                   </div>
                 `}
@@ -2020,9 +2130,9 @@
         document.querySelectorAll('[data-learn-sub]').forEach(b => b.onclick = () => { state.ui.learnSubTab = b.getAttribute('data-learn-sub'); state.ui.flashcardFlipped = false; state.ui.quizFeedback = null; persistState(); render(); });
         if (document.getElementById('btn-add-vocab')) document.getElementById('btn-add-vocab').onclick = () => openVocabModal();
         document.querySelectorAll('[data-edit-vocab]').forEach(b => b.onclick = () => openVocabModal(b.getAttribute('data-edit-vocab')));
-        document.querySelectorAll('[data-vocab-filter]').forEach(b => b.onclick = () => { state.ui.vocabFilter = b.getAttribute('data-vocab-filter'); render(); });
+        document.querySelectorAll('[data-vocab-filter]').forEach(b => b.onclick = () => { state.ui.vocabFilter = b.getAttribute('data-vocab-filter'); state.ui.vocabPage = 0; render(); });
         const vs = document.getElementById('vocab-search-input');
-        if (vs) vs.oninput = () => { state.ui.vocabSearch = vs.value; const p = vs.selectionStart; render(); const n = document.getElementById('vocab-search-input'); if (n) { n.focus(); try { n.setSelectionRange(p, p); } catch (e) {} } };
+        if (vs) vs.oninput = () => { state.ui.vocabSearch = vs.value; state.ui.vocabPage = 0; const p = vs.selectionStart; render(); const n = document.getElementById('vocab-search-input'); if (n) { n.focus(); try { n.setSelectionRange(p, p); } catch (e) {} } };
         document.querySelectorAll('[data-speak]').forEach(b => b.onclick = (e) => { e.stopPropagation(); speakChinese(b.getAttribute('data-speak')); });
         document.querySelectorAll('[data-speak-rate]').forEach(b => b.onclick = (e) => { e.stopPropagation(); speakChinese(b.getAttribute('data-speak-rate'), state.ui.listenRate); });
         document.querySelectorAll('[data-fc-mode]').forEach(b => b.onclick = () => { state.ui.flashcardMode = b.getAttribute('data-fc-mode'); state.ui.flashcardFlipped = false; render(); });
@@ -2030,9 +2140,28 @@
         if (document.getElementById('flashcard-stage')) document.getElementById('flashcard-stage').onclick = flip;
         if (document.getElementById('btn-flip-card')) document.getElementById('btn-flip-card').onclick = flip;
         document.querySelectorAll('[data-rate-card]').forEach(b => b.onclick = () => rateFlashcard(b.getAttribute('data-card-id'), Number(b.getAttribute('data-rate-card'))));
-        if (document.getElementById('btn-practice-any')) document.getElementById('btn-practice-any').onclick = () => { const pick = state.vocab[Math.floor(Math.random() * state.vocab.length)]; if (!pick) return; pick.srs.dueAt = nowTs() - 1000; state.ui.flashcardQueueId = pick.id; state.ui.flashcardFlipped = false; render(); };
+        if (document.getElementById('btn-practice-any')) document.getElementById('btn-practice-any').onclick = () => { const newWords = state.vocab.filter(v => v.srs?.status === 'new' && (v.srs?.reps || 0) === 0); const pool = newWords.length ? newWords : state.vocab; const pick = pool[Math.floor(Math.random() * pool.length)]; if (!pick) return; pick.srs = pick.srs || { reps: 0, interval: 0, ease: 2.5, lapses: 0, status: 'new' }; pick.srs.dueAt = nowTs() - 1000; state.ui.flashcardQueueId = pick.id; state.ui.flashcardFlipped = false; render(); };
         document.querySelectorAll('[data-quiz-pick]').forEach(b => b.onclick = () => { const pid = b.getAttribute('data-quiz-pick'), tid = b.getAttribute('data-quiz-target'), ok = pid === tid; state.ui.quizFeedback = { pickedId: pid, correct: ok }; const rid = uid('rev'); state.reviews.unshift({ id: rid, vocabId: tid, rating: ok ? 3 : 1, date: todayISO(), createdAt: nowTs() }); updateStreakForToday(); if (ok) applyReward(`quiz:${rid}`, { exp: 12, gold: 4, knowledgePoints: 4 }); persistState(); render(); });
         if (document.getElementById('btn-quiz-next')) document.getElementById('btn-quiz-next').onclick = () => { const ot = state.vocab.filter(v => v.id !== state.ui.quizCurrentId); state.ui.quizCurrentId = ot.length ? ot[Math.floor(Math.random() * ot.length)].id : state.vocab[0]?.id; state.ui.quizFeedback = null; render(); };
+        document.querySelectorAll('[data-vocab-page]').forEach(b => b.onclick = () => { const step = b.getAttribute('data-vocab-page') === 'next' ? 1 : -1; state.ui.vocabPage = Math.max(0, (Number(state.ui.vocabPage) || 0) + step); render(); });
+        document.querySelectorAll('[data-course-idx]').forEach(b => b.onclick = () => { state.ui.courseIdx = Number(b.getAttribute('data-course-idx')); state.ui.courseFeedback = null; render(); });
+        document.querySelectorAll('[data-course-answer]').forEach(b => b.onclick = () => {
+          const idx = Math.max(0, Math.min(HSK_COURSE.length - 1, Number(state.ui.courseIdx) || 0));
+          const lesson = HSK_COURSE[idx], answer = Number(b.getAttribute('data-course-answer'));
+          if (!lesson) return;
+          state.ui.courseFeedback = { lessonId: lesson.id, answer };
+          state.courseProgress = state.courseProgress || {};
+          const old = state.courseProgress[lesson.id] || {};
+          state.courseProgress[lesson.id] = { ...old, attempts: (old.attempts || 0) + 1 };
+          if (answer === lesson.answer) {
+            state.courseProgress[lesson.id].completedAt = old.completedAt || nowTs();
+            applyReward('course:' + lesson.id, { exp: 30, gold: 12, knowledgePoints: 8 });
+            showToast('Hoàn thành bài học! +30 EXP', 'jade');
+          }
+          persistState(true); render();
+        });
+        if (document.getElementById('btn-course-prev')) document.getElementById('btn-course-prev').onclick = () => { state.ui.courseIdx = Math.max(0, Number(state.ui.courseIdx || 0) - 1); state.ui.courseFeedback = null; render(); };
+        if (document.getElementById('btn-course-next')) document.getElementById('btn-course-next').onclick = () => { state.ui.courseIdx = Math.min(HSK_COURSE.length - 1, Number(state.ui.courseIdx || 0) + 1); state.ui.courseFeedback = null; render(); };
         document.querySelectorAll('[data-grammar-idx]').forEach(b => b.onclick = () => { state.ui.grammarIdx = Number(b.getAttribute('data-grammar-idx')); render(); });
         document.querySelectorAll('[data-grammar-ans]').forEach(b => b.onclick = () => { const id = b.getAttribute('data-grammar-id'), ans = Number(b.getAttribute('data-grammar-ans')); state.ui.grammarAnswers[id] = ans; const g = GRAMMAR_LESSONS.find(x => x.id === id); if (g && ans === g.quiz.answer) { applyReward(`gram:${id}`, { exp: 20, gold: 8, knowledgePoints: 6 }); showToast('Chính xác! +20 EXP', 'jade'); } persistState(); render(); });
         document.querySelectorAll('[data-listen-idx]').forEach(b => b.onclick = () => { state.ui.listenIdx = Number(b.getAttribute('data-listen-idx')); render(); });
@@ -2082,7 +2211,9 @@
       }
 
       (async function init() {
-        await loadState(); render();
+        await loadState();
+        await loadHskLearningContent();
+        render();
         if (state.activeFocus && !state.activeFocus.pausedAt) {
           if (getFocusRemainingSeconds() <= 0) finishFocusSession(true);
           else { startFocusTicker(); showToast('Đã khôi phục phiên tập trung', 'jade'); }

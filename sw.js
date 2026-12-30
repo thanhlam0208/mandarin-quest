@@ -1,9 +1,11 @@
-const CACHE_NAME = 'mandarin-quest-v3-1';
+const CACHE_NAME = 'mandarin-quest-v3-2';
 const APP_SHELL = [
   './',
   './index.html',
   './manifest.json',
-  './icon.svg'
+  './icon.svg',
+  './data/hsk20-vocabulary.json',
+  './data/hsk20-lessons.json'
 ];
 
 self.addEventListener('install', (event) => {

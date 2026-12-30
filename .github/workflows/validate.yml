@@ -57,5 +57,29 @@ jobs:
           PY
           for file in /tmp/inline-*.js; do node --check "$file"; done
           node --check sw.js
+
+      - name: Validate HSK 2.0 catalog and lessons
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          vocab = json.loads(Path("data/hsk20-vocabulary.json").read_text(encoding="utf-8"))
+          lessons = json.loads(Path("data/hsk20-lessons.json").read_text(encoding="utf-8"))
+          items = vocab["items"]
+          assert vocab["syllabusEntries"] == 1200, "Expected 1,200 HSK 2.0 syllabus entries"
+          assert vocab["uniqueHeadwords"] == len(items) == 1193, "Expected 1,193 merged headwords"
+          assert len({x["hanzi"] for x in items}) == len(items), "Duplicate headword cards"
+          assert vocab["newAtLevel4"] == 600, "Expected 600 new level-4 entries"
+          assert all(x.get("pinyin") and x.get("meaningEn") for x in items), "Missing pinyin or source gloss"
+          words = {x["hanzi"] for x in items}
+          assert lessons["lessonCount"] == len(lessons["lessons"]) == 12
+          for lesson in lessons["lessons"]:
+              assert len(lesson["vocab"]) >= 5
+              assert len(lesson["options"]) >= 3
+              assert 0 <= lesson["answer"] < len(lesson["options"])
+              assert all(v[0] in words for v in lesson["vocab"]), f"Non-HSK target vocabulary in {lesson['id']}"
+          print(f"Validated {len(items)} HSK headwords and {len(lessons['lessons'])} original lessons")
+          PY
       - name: Validate PWA manifest
         run: python -m json.tool manifest.json > /dev/null
