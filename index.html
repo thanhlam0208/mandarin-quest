@@ -749,6 +749,7 @@
               existing.levels = item.levels;
               existing.officialLevel = item.level;
               existing.meaningEn = item.meaningEn;
+              existing.meaningVi = item.meaningVi || existing.meaningVi || '';
               existing.pos = existing.pos || item.pos;
               existing.pinyin = existing.pinyin || item.pinyin;
               existing.radical = existing.radical || item.radical;
@@ -758,7 +759,7 @@
             } else {
               existing = {
                 id: item.id, hanzi: item.hanzi, pinyin: item.pinyin,
-                meaning: item.meaningEn || 'Chưa có nghĩa', meaningVi: '',
+                meaning: item.meaningVi || item.meaningEn || 'Chưa có nghĩa', meaningVi: item.meaningVi || '',
                 meaningEn: item.meaningEn, pos: item.pos, level: item.level,
                 category: item.level, radical: item.radical, source: item.source,
                 sourceIds: item.sourceIds, levels: item.levels, officialLevel: item.level,
