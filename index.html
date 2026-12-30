@@ -1541,6 +1541,9 @@
         const cats = ['ALL', 'HSK1', 'HSK2', 'HSK3', 'HSK4', 'Sản xuất', 'SAP', 'MES', 'Công việc'];
         const q = (state.ui.vocabSearch || '').trim().toLowerCase();
         const filtered = state.vocab.filter(v => (state.ui.vocabFilter === 'ALL' || (/^HSK[1-4]$/.test(state.ui.vocabFilter) ? (v.levels || [v.category]).includes(state.ui.vocabFilter) : v.category === state.ui.vocabFilter)) && (!q || v.hanzi.includes(q) || v.pinyin.toLowerCase().includes(q) || (v.meaning || '').toLowerCase().includes(q) || (v.meaningEn || '').toLowerCase().includes(q) || (v.meaningVi || '').toLowerCase().includes(q)));
+        const pageSize = 36, totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+        state.ui.vocabPage = Math.max(0, Math.min(totalPages - 1, Number(state.ui.vocabPage) || 0));
+        const pageItems = filtered.slice(state.ui.vocabPage * pageSize, (state.ui.vocabPage + 1) * pageSize);
         return `
           <div class="space-y-4">
             <div class="card p-3.5 sm:p-4 border border-gold/20 bg-gold-soft/30 space-y-1.5">
@@ -1552,7 +1555,7 @@
               <div class="flex gap-1.5 overflow-x-auto no-scrollbar">${cats.map(c => `<button data-vocab-filter="${c}" class="px-3 py-2 rounded-xl text-xs font-medium whitespace-nowrap border spring ${state.ui.vocabFilter === c ? 'bg-jade-soft text-jade border-jade/40' : 'bg-surface text-secondary border-borderline'}">${c === 'ALL' ? 'Tất cả' : c}</button>`).join('')}</div>
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-              ${filtered.length === 0 ? `<div class="md:col-span-2 card p-8 text-center text-sm text-muted">Không tìm thấy từ vựng.</div>` : filtered.map(v => `
+              ${filtered.length === 0 ? `<div class="md:col-span-2 card p-8 text-center text-sm text-muted">Không tìm thấy từ vựng.</div>` : pageItems.map(v => `
                 <div class="card p-4 space-y-2.5 hover:border-jade/35 spring">
                   <div class="flex items-start justify-between gap-2">
                     <div>
@@ -1578,6 +1581,7 @@
                 </div>
               `).join('')}
             </div>
+            ${filtered.length > pageSize ? `<div class="flex items-center justify-between gap-3 card p-3"><div class="text-[11px] text-muted">${state.ui.vocabPage * pageSize + 1}–${Math.min((state.ui.vocabPage + 1) * pageSize, filtered.length)} / ${filtered.length} từ</div><div class="flex gap-2"><button data-vocab-page="prev" ${state.ui.vocabPage === 0 ? 'disabled' : ''} class="px-3 py-2 rounded-xl bg-elevated text-xs font-semibold">Trước</button><span class="self-center text-[11px] text-muted">${state.ui.vocabPage + 1}/${totalPages}</span><button data-vocab-page="next" ${state.ui.vocabPage >= totalPages - 1 ? 'disabled' : ''} class="px-3 py-2 rounded-xl bg-jade text-jade-ink text-xs font-semibold">Tiếp</button></div></div>` : ''}
           </div>
         `;
       }
@@ -2125,9 +2129,9 @@
         document.querySelectorAll('[data-learn-sub]').forEach(b => b.onclick = () => { state.ui.learnSubTab = b.getAttribute('data-learn-sub'); state.ui.flashcardFlipped = false; state.ui.quizFeedback = null; persistState(); render(); });
         if (document.getElementById('btn-add-vocab')) document.getElementById('btn-add-vocab').onclick = () => openVocabModal();
         document.querySelectorAll('[data-edit-vocab]').forEach(b => b.onclick = () => openVocabModal(b.getAttribute('data-edit-vocab')));
-        document.querySelectorAll('[data-vocab-filter]').forEach(b => b.onclick = () => { state.ui.vocabFilter = b.getAttribute('data-vocab-filter'); render(); });
+        document.querySelectorAll('[data-vocab-filter]').forEach(b => b.onclick = () => { state.ui.vocabFilter = b.getAttribute('data-vocab-filter'); state.ui.vocabPage = 0; render(); });
         const vs = document.getElementById('vocab-search-input');
-        if (vs) vs.oninput = () => { state.ui.vocabSearch = vs.value; const p = vs.selectionStart; render(); const n = document.getElementById('vocab-search-input'); if (n) { n.focus(); try { n.setSelectionRange(p, p); } catch (e) {} } };
+        if (vs) vs.oninput = () => { state.ui.vocabSearch = vs.value; state.ui.vocabPage = 0; const p = vs.selectionStart; render(); const n = document.getElementById('vocab-search-input'); if (n) { n.focus(); try { n.setSelectionRange(p, p); } catch (e) {} } };
         document.querySelectorAll('[data-speak]').forEach(b => b.onclick = (e) => { e.stopPropagation(); speakChinese(b.getAttribute('data-speak')); });
         document.querySelectorAll('[data-speak-rate]').forEach(b => b.onclick = (e) => { e.stopPropagation(); speakChinese(b.getAttribute('data-speak-rate'), state.ui.listenRate); });
         document.querySelectorAll('[data-fc-mode]').forEach(b => b.onclick = () => { state.ui.flashcardMode = b.getAttribute('data-fc-mode'); state.ui.flashcardFlipped = false; render(); });
@@ -2138,6 +2142,7 @@
         if (document.getElementById('btn-practice-any')) document.getElementById('btn-practice-any').onclick = () => { const newWords = state.vocab.filter(v => v.srs?.status === 'new' && (v.srs?.reps || 0) === 0); const pool = newWords.length ? newWords : state.vocab; const pick = pool[Math.floor(Math.random() * pool.length)]; if (!pick) return; pick.srs = pick.srs || { reps: 0, interval: 0, ease: 2.5, lapses: 0, status: 'new' }; pick.srs.dueAt = nowTs() - 1000; state.ui.flashcardQueueId = pick.id; state.ui.flashcardFlipped = false; render(); };
         document.querySelectorAll('[data-quiz-pick]').forEach(b => b.onclick = () => { const pid = b.getAttribute('data-quiz-pick'), tid = b.getAttribute('data-quiz-target'), ok = pid === tid; state.ui.quizFeedback = { pickedId: pid, correct: ok }; const rid = uid('rev'); state.reviews.unshift({ id: rid, vocabId: tid, rating: ok ? 3 : 1, date: todayISO(), createdAt: nowTs() }); updateStreakForToday(); if (ok) applyReward(`quiz:${rid}`, { exp: 12, gold: 4, knowledgePoints: 4 }); persistState(); render(); });
         if (document.getElementById('btn-quiz-next')) document.getElementById('btn-quiz-next').onclick = () => { const ot = state.vocab.filter(v => v.id !== state.ui.quizCurrentId); state.ui.quizCurrentId = ot.length ? ot[Math.floor(Math.random() * ot.length)].id : state.vocab[0]?.id; state.ui.quizFeedback = null; render(); };
+        document.querySelectorAll('[data-vocab-page]').forEach(b => b.onclick = () => { const step = b.getAttribute('data-vocab-page') === 'next' ? 1 : -1; state.ui.vocabPage = Math.max(0, (Number(state.ui.vocabPage) || 0) + step); render(); });
         document.querySelectorAll('[data-course-idx]').forEach(b => b.onclick = () => { state.ui.courseIdx = Number(b.getAttribute('data-course-idx')); state.ui.courseFeedback = null; render(); });
         document.querySelectorAll('[data-course-answer]').forEach(b => b.onclick = () => {
           const idx = Math.max(0, Math.min(HSK_COURSE.length - 1, Number(state.ui.courseIdx) || 0));
